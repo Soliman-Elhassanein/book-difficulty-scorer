@@ -28,8 +28,18 @@ name = "pytorch-cpu"
 url = "https://download.pytorch.org/whl/cpu"
 explicit = true
 
+[[tool.uv.index]]
+name = "pytorch-cu132"
+url = "https://download.pytorch.org/whl/cu132"
+explicit = true
+
 [tool.uv.sources]
-torch = { index = "pytorch-cpu" }
+# Linux gets the CUDA build: it uses an NVIDIA GPU when there is one (RTX 50-series needs CUDA 12.8+) and
+# falls back to the CPU otherwise. Elsewhere, the smaller CPU build.
+torch = [
+    { index = "pytorch-cu132", marker = "sys_platform == 'linux'" },
+    { index = "pytorch-cpu", marker = "sys_platform != 'linux'" },
+]
 en-core-web-sm = { url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" }
 
 [tool.ruff]

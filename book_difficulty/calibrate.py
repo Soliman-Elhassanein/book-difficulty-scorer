@@ -74,21 +74,33 @@ def _items(lang: str) -> list[dict]:
     return items
 
 
-def _measure_all(lang: str, items: list[dict]) -> dict:
+def _measure_one(job: tuple[str, str, str]) -> tuple[str, dict | None]:
+    key, text, lang = job
+    import torch
+    torch.set_num_threads(2)
+    try:
+        raw = score.raw_measures(pipeline.sentences([("", text)], lang))
+        return key, {k: v for k, v in raw.items() if k != "coverage"}
+    except ValueError:
+        return key, None  # too short to score
+
+
+def _measure_all(lang: str, items: list[dict], workers: int = 1) -> dict:
     """Raw measures per item, cached on disk."""
+    import multiprocessing as mp
     path = CACHE / f"measures-{lang}-v{score.VERSION[lang]}.json"
     CACHE.mkdir(parents=True, exist_ok=True)
     done = json.loads(path.read_text()) if path.exists() else {}
-    todo = [it for it in items if it["id"] not in done]
-    for i, it in enumerate(todo, 1):
-        try:
-            raw = score.raw_measures(pipeline.sentences([("", it["text"])], lang))
-            done[it["id"]] = {k: v for k, v in raw.items() if k != "coverage"}
-        except ValueError:
-            done[it["id"]] = None  # too short to score
-        if i % 100 == 0 or i == len(todo):
+    jobs = [(it["id"], it["text"], lang) for it in items if it["id"] not in done]
+    pool = mp.get_context("spawn").Pool(workers) if workers > 1 else None
+    results = pool.imap_unordered(_measure_one, jobs, chunksize=4) if pool else map(_measure_one, jobs)
+    for i, (key, raw) in enumerate(results, 1):
+        done[key] = raw
+        if i % 100 == 0 or i == len(jobs):
             print(f"  {lang}: measured {len(done)}/{len(items)}")
             path.write_text(json.dumps(done))
+    if pool:
+        pool.close()
     return done
 
 
@@ -178,12 +190,12 @@ def _evaluate(lang: str, rows: list[tuple[dict, float]], cfg: dict) -> dict:
     }
 
 
-def calibrate(lang: str, limit: int | None = None) -> dict:
+def calibrate(lang: str, limit: int | None = None, workers: int = 1) -> dict:
     items = _items(lang)
     if limit:  # quick smoke test on a random subset
         items = random.Random(1).sample(items, limit)
     print(f"{lang}: {len(items)} texts")
-    measures = _measure_all(lang, items)
+    measures = _measure_all(lang, items, workers)
     rows = {s: [(measures[it["id"]], it["target"]) for it in items if it["split"] == s and measures.get(it["id"])]
             for s in ("train", "test")}
     anchors = _anchors(lang, rows["train"])
@@ -225,9 +237,10 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--lang", choices=["en", "ar"], action="append")
     p.add_argument("--limit", type=int, help="use only N random texts (smoke test; don't keep its weights)")
+    p.add_argument("--workers", type=int, default=1, help="measure texts in this many processes")
     args = p.parse_args()
     for lang in args.lang or ["en", "ar"]:
-        cfg = calibrate(lang, args.limit)
+        cfg = calibrate(lang, args.limit, args.workers)
         _write(lang, cfg)
         score.config.cache_clear()
         print(json.dumps({lang: {"weights": cfg["weights"], "fit": {k: v for k, v in cfg["fit"].items()}}},

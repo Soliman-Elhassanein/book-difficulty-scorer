@@ -23,9 +23,16 @@ def _model(lang: str):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         tok = AutoTokenizer.from_pretrained(MODELS[lang])
-        model = AutoModelForCausalLM.from_pretrained(MODELS[lang]).eval()
+        model = AutoModelForCausalLM.from_pretrained(MODELS[lang]).eval().to(device())
     torch.set_grad_enabled(False)
     return tok, model
+
+
+@cache
+def device():
+    """The GPU when there is one (the language model, sentence splitter and Arabic parser use it)."""
+    import torch
+    return torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 
 def bits_per_word(text: str, lang: str) -> float:
@@ -34,6 +41,7 @@ def bits_per_word(text: str, lang: str) -> float:
     if ids.shape[1] < 2:
         return float("nan")
     kept_text = tok.decode(ids[0]) if ids.shape[1] == MAX_TOKENS else text
+    ids = ids.to(device())
     loss = model(ids, labels=ids).loss.item()  # mean nats per predicted token
     return loss * (ids.shape[1] - 1) / max(1, len(kept_text.split())) / math.log(2)
 

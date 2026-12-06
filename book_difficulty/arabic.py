@@ -9,7 +9,7 @@ import warnings
 from functools import cache
 from pathlib import Path
 
-MAX_SENT_WORDS = 80     # Arabic uses few full stops; longer runs are cut into pieces of this size
+MAX_SENT_WORDS = 80     # a safety cap: a "sentence" the segmenter leaves longer than this is cut into pieces
 DIALECT_WINDOW = 5      # sentences per dialect-ID call
 PARSE_SAMPLE = 400      # Stanza is slow (~135 sentences/s), so parse a spread-out sample
 UNKNOWN = 10**6
@@ -23,7 +23,6 @@ HARAKAT = re.compile("[ً-ِْ]")         # short vowels, tanwin, sukun (not sha
 DIACRITICS = re.compile("[ً-ْٰـ]")  # all marks plus tatweel
 FINAL_MARKS = re.compile("[ً-ْ]+$")
 ARABIC_WORD = re.compile("[ء-ي]+")
-SENTENCE_END = re.compile(r"[.!?؟…؛:\n]+")
 CONTENT_POS = {"noun", "verb", "adj"}
 CONNECTIVES = {
     "لأن", "لان", "لذلك", "لذا", "لكن", "ولكن", "ثم", "إذن", "اذن", "إذا", "اذا", "لو", "بينما", "رغم",
@@ -94,9 +93,12 @@ def _readings(word: str) -> int:
 
 
 def _split(chapters):
+    """Sentences found by ARASEG's segmenter (segment.py), not by full stops and line breaks: classical
+    prose is often unpunctuated and verse is set one half-line per line."""
+    from . import segment
     for ch, (_, text) in enumerate(chapters):
-        for piece in SENTENCE_END.split(text):
-            raw_words = [w for w in piece.split() if ARABIC_WORD.search(dediac(w))]
+        for piece in segment.split(text):
+            raw_words = [w for w in piece if ARABIC_WORD.search(dediac(w))]
             for i in range(0, len(raw_words), MAX_SENT_WORDS):
                 chunk = raw_words[i:i + MAX_SENT_WORDS]
                 if chunk:

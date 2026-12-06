@@ -4,7 +4,7 @@ import zipfile
 
 import pytest
 
-from booklevel import arabic, cli, english, extract, predict, reader, score, vocabtest
+from book_difficulty import arabic, cli, english, extract, predict, reader, score, vocabtest
 
 EASY = "The cat sat on the mat. The dog ran to the park. I like my red ball. We play in the sun. " * 60
 HARD = ("Notwithstanding epistemological reservations, the phenomenological hermeneutics of intersubjectivity, "
@@ -102,6 +102,20 @@ def test_epub_chapters_start_at_toc_anchors_inside_files(tmp_path):
     chapters = extract.read_chapters(path)
     assert [t for t, _ in chapters] == ["1. Start", "2. Middle"]
     assert "two" not in chapters[0][1] and "more" in chapters[1][1] and "note" not in chapters[1][1]
+
+
+def test_epub3_nav_document_gives_titles(tmp_path):
+    path = tmp_path / "b.epub"
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("META-INF/container.xml", '<container><rootfile full-path="OPS/c.opf"/></container>')
+        z.writestr("OPS/c.opf", '<package><manifest><item id="nav" href="nav.xhtml" properties="nav"/>'
+                                '<item id="a" href="text/a.xhtml"/><item id="b" href="text/b.xhtml"/></manifest>'
+                                '<spine><itemref idref="a"/><itemref idref="b"/></spine></package>')
+        z.writestr("OPS/nav.xhtml", '<html><body><nav epub:type="toc"><ol><li><a href="text/a.xhtml">Chapter 1</a></li>'
+                                    '<li><a href="text/b.xhtml">Chapter 2</a></li></ol></nav></body></html>')
+        for name, word in (("a", "alpha"), ("b", "beta")):
+            z.writestr(f"OPS/text/{name}.xhtml", f"<html><body><p>{word} " * 400 + "</p></body></html>")
+    assert [t for t, _ in extract.read_chapters(path)] == ["Chapter 1", "Chapter 2"]
 
 
 def test_language_detection():
@@ -293,7 +307,7 @@ def test_cli_flow(tmp_path, monkeypatch, capsys):
 # ---- calibration ----
 
 def test_calibration_keeps_research_direction_when_corpus_disagrees():
-    from booklevel import calibrate
+    from book_difficulty import calibrate
     # in this made-up corpus, more surprise (bits) goes with *easier* texts, as in BAREC
     rows = [({"bits": 12 - i * 0.05, "sentence_len": 5 + i * 0.1}, float(i)) for i in range(100)]
     anchors = calibrate._anchors("ar", rows)

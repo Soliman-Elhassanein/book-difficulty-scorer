@@ -163,11 +163,11 @@ def _epub_toc(z, names, opf, opf_path, manifest) -> dict[str, list[tuple[str, st
         nav = re.search(r'<item\b[^>]*\bproperties="[^"]*\bnav\b[^"]*"[^>]*>', opf)
         href = re.search(r'\bhref="([^"]+)"', nav.group(0)) if nav else None
         if href:
-            nav_path = resolve(opf_path, href.group(1))
+            nav_path, _ = resolve(opf_path, href.group(1))
             doc = z.read(nav_path).decode("utf-8", "ignore") if nav_path in names else ""
             toc_block = re.search(r'(?s)<nav\b[^>]*toc[^>]*>(.*?)</nav>', doc)
-            for src, label in re.findall(r'(?s)<a\b[^>]*\bhref="([^"]+)"[^>]*>(.*?)</a>', toc_block.group(1) if toc_block else doc):
-                entries.append((resolve(nav_path, src), label))
+            links = re.findall(r'(?s)<a\b[^>]*\bhref="([^"]+)"[^>]*>(.*?)</a>', toc_block.group(1) if toc_block else doc)
+            entries += [(resolve(nav_path, src), label) for src, label in links]
     toc = {}
     for (path, frag), label in entries:
         label = " ".join(html.unescape(re.sub(r"<[^>]+>", " ", label)).split())

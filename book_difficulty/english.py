@@ -75,8 +75,8 @@ def sentences(chapters: list[tuple[str, str]]) -> list[dict]:
                 "lemmas": lemmas,
                 # wordfreq ranks word forms, and spaCy lemmas are sometimes off ("senses" -> "sens"),
                 # so a word counts as common if either its lemma or its written form is
-                "ranks": [min(ranks.get(l, UNKNOWN), ranks.get(t.lower_, UNKNOWN)) for l, t in zip(lemmas, kept)],
-                "content": {l for l, t in zip(lemmas, kept) if t.pos_ in CONTENT_POS},
+                "ranks": [min(ranks.get(lem, UNKNOWN), ranks.get(t.lower_, UNKNOWN)) for lem, t in zip(lemmas, kept)],
+                "content": {lem for lem, t in zip(lemmas, kept) if t.pos_ in CONTENT_POS},
                 "conn": sum(t.lower_ in CONNECTIVES for t in words),
             })
     return out

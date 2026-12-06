@@ -90,7 +90,7 @@ def _bar(value: float) -> str:
 
 def _report(book: dict, ratings: dict, library: dict, tests: dict) -> None:
     lang = book["lang"]
-    print(f"\n{book['name']} — {LANG_NAMES[lang]}, {book['raw']['words']:,} words")
+    print(f"\n{_title(book)} — {LANG_NAMES[lang]}, {book['raw']['words']:,} words")
     print(f"  Book difficulty: {book['score']:.0f}/100", end="")
     lvl = reader.level(lang, ratings, library, tests)
     feel = reader.predicted_feel(book, ratings, library, tests)
@@ -133,7 +133,7 @@ def cmd_finished(args) -> None:
     book = analyze(args.file, library)
     ratings[book["path"]] = {"rating": args.rating, "date": datetime.datetime.now().isoformat()}
     _save(RATINGS, ratings)
-    print(f"Saved: {book['name']} felt {args.rating}/100 (book difficulty {book['score']:.0f}).")
+    print(f"Saved: {_title(book)} felt {args.rating}/100 (book difficulty {book['score']:.0f}).")
     lvl = reader.level(book["lang"], ratings, library, tests)
     n = len(reader._rated(book["lang"], ratings, library))
     more = (f" {reader.PERSONAL_MIN - n} more rating(s) and the tool learns which dimensions matter to you."
@@ -169,11 +169,11 @@ def cmd_next(args) -> None:
             rows.append((feel[0] if feel else b["score"], b, feel))
         for value, b, feel in sorted(rows, key=lambda r: r[0]):
             if feel is None:
-                print(f"    {b['score']:5.1f}  {b['name']}")
+                print(f"    {b['score']:5.1f}  {_title(b)}")
                 continue
             v = reader.verdict(value)
             mark = "→ " if v.startswith("slightly harder") else "  "
-            print(f"{mark}{b['score']:5.1f}  {b['name']}  {v}, should feel ~{value:.0f}")
+            print(f"{mark}{b['score']:5.1f}  {_title(b)}  {v}, should feel ~{value:.0f}")
 
 
 def cmd_level(args) -> None:
@@ -193,7 +193,7 @@ def cmd_level(args) -> None:
             print(f"  Vocabulary test: {t['size']:,.0f} words ({t['date'][:10]})")
         rated = reader._rated(lang, ratings, library)
         for b, r in rated:
-            print(f"  felt {r['rating']:3}  book {b['score']:5.1f}  {b['name']}  ({r['date'][:10]})")
+            print(f"  felt {r['rating']:3}  book {b['score']:5.1f}  {_title(b)}  ({r['date'][:10]})")
         print(f"  Model: {'personal' if len(rated) >= reader.PERSONAL_MIN else 'simple'} ({len(rated)} ratings)")
     if not shown:
         print("No ratings yet. After you finish a book: books finished FILE RATING  (or: books test en|ar)")

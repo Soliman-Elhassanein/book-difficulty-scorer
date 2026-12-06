@@ -1,7 +1,7 @@
 """Fit the scoring anchors and dimension weights on texts with known difficulty, and write weights.json.
 
-  uv run python -m booklevel.calibrate            # both languages
-  uv run python -m booklevel.calibrate --lang ar  # one language
+  uv run python -m book_difficulty.calibrate            # both languages
+  uv run python -m book_difficulty.calibrate --lang ar  # one language
 
 English: CLEAR corpus, 4,724 passages with teacher-based ease scores (Crossley et al. 2023), CC BY-NC-SA.
 Arabic:  BAREC corpus, 1,922 documents; target = mean of its sentences' 19-level labels
@@ -107,7 +107,6 @@ def _arabic_books(items: list[dict], split: str | None) -> list[dict]:
 
 def _anchors(lang: str, rows: list[tuple[dict, float]]) -> dict:
     anchors = {}
-    targets = [t for _, t in rows]
     for m in RATE_MEASURES:
         vals = [(r[m], t) for r, t in rows if r.get(m) is not None]
         if len(vals) < 50 or len({v for v, _ in vals}) < 5:

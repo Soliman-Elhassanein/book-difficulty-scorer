@@ -2,7 +2,7 @@
 
 Which measures feed which dimension, and why, is in doc/research/difficulty-dimensions.md.
 The anchors (raw value that maps to 0 and to 100; reversed when a measure gets easier as it rises)
-and the dimension weights live in weights.json, written by `python -m booklevel.calibrate`.
+and the dimension weights live in weights.json, written by `python -m book_difficulty.calibrate`.
 """
 import bisect
 import json
@@ -36,7 +36,7 @@ DIMENSIONS = {
 @cache
 def config(lang: str) -> dict:
     if not WEIGHTS_FILE.exists():
-        raise ValueError("weights.json is missing; run: uv run python -m booklevel.calibrate")
+        raise ValueError("weights.json is missing; run: uv run python -m book_difficulty.calibrate")
     data = json.loads(WEIGHTS_FILE.read_text(encoding="utf-8"))
     if lang not in data:
         raise ValueError(f"no calibration for language {lang!r} in weights.json")
@@ -76,7 +76,7 @@ def raw_measures(sents: list[dict]) -> dict:
         "n95": ranks[int(0.95 * len(ranks))],
         "n98": ranks[int(0.98 * len(ranks))],
         "coverage": {n: bisect.bisect_right(ranks, n) / len(ranks) for n in COVERAGE_SIZES},
-        "mtld": mtld([l for s in sents for l in s["lemmas"]]),
+        "mtld": mtld([lem for s in sents for lem in s["lemmas"]]),
         "sentence_len": words / len(sents),
         "depth": _mean(s["depth"] for s in sents),
         "overlap": statistics.fmean(bool(a["content"] & b["content"]) for a, b in pairs) if pairs else None,

@@ -1,7 +1,7 @@
 [project]
-name = "booklevel"
+name = "book-difficulty-scorer"
 version = "0.1.0"
-description = "Score English and Arabic books by difficulty and find the ones just above your level"
+description = "Score English and Arabic books by reading difficulty and find the ones just above your level"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "spacy>=3.8,<3.9",
@@ -17,7 +17,7 @@ dependencies = [
 ]
 
 [project.scripts]
-books = "booklevel.cli:main"
+books = "book_difficulty.cli:main"
 
 [dependency-groups]
 dev = ["pytest>=8", "pyarrow>=17"]
@@ -30,6 +30,17 @@ explicit = true
 [tool.uv.sources]
 torch = { index = "pytorch-cpu" }
 en-core-web-sm = { url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" }
+
+[tool.ruff]
+line-length = 130
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "UP", "SIM", "I"]
+# zip() over a list and its own tail (zip(a, a[1:])) is meant to stop at the shorter one
+ignore = ["B905"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["book_difficulty"]
 
 [build-system]
 requires = ["hatchling"]

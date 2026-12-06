@@ -131,21 +131,23 @@ Dropping the Quran, poetry, scripture, songs and WikiNews from BAREC does not tu
 
 Only emarati and hindawi share texts with the BAREC calibration data, and their labels (school grade, a whole book's level) are not what the weights were fitted to.
 
-**Results (Spearman ρ between book score and label):**
+**Results.** The truth is each text's human label; the model is the book score. *Pairs in order* is the share of text pairs with different truth labels that the model ranks the same way (50% is a coin toss, 100% perfect); ρ is Spearman's rank correlation. The baseline is sentence length alone, the core of the classic readability formulas.
 
-| Set | Before (0.70 syntax, wordfreq vocabulary, zero weights) | Now (SAMER vocabulary, every dimension ≥ 5%) |
-|---|---|---|
-| emarati | 0.73 | **0.75** |
-| dares | 0.63 | **0.75** |
-| gloss | 0.33 | **0.39** |
-| araeye | −0.13 | −0.20 |
-| hindawi | 0.59 | **0.73** |
+| Set | Baseline: sentence length | Model before (0.70 syntax, wordfreq vocabulary, zero weights) | Model now (SAMER vocabulary, every dimension ≥ 5%) |
+|---|---|---|---|
+| emarati | 73% / 0.60 | 78% / 0.73 | **80% / 0.75** |
+| dares | 72% / 0.58 | 74% / 0.63 | **80% / 0.75** |
+| gloss | 56% / 0.22 | 64% / 0.33 | **66% / 0.39** |
+| araeye | 45% / −0.15 | 45% / −0.13 | 43% / −0.20 |
+| hindawi | 71% / 0.58 | 69% / 0.59 | **77% / 0.73** |
+
+The benchmark also writes `data/benchmark/report.md`, with the model's mean score at each truth level (it should climb as the level rises), and `data/benchmark/texts.csv`, with every text's truth label and scores.
 
 **What the benchmark shows:**
 
 - **Four of five sets improve,** most on separate school passages (DARES) and whole books (Hindawi).
-- **The adult-learner set is still the weakest.** On GLOSS, the SAMER level alone reaches ρ 0.75, but the book score only 0.39, because GLOSS difficulty barely follows sentence length (ρ 0.22), and syntax still carries 0.43 of the weight. BAREC is native-speaker schooling; adult learners find words harder and long sentences relatively less so. Fitting the weights on learner data as well as BAREC is the next step; GLOSS should then move to a held-out role.
-- **AraEyebility runs backwards and is unexplained.** Almost no measure tracks its labels (sentence length −0.15, parse depth −0.22; SAMER 0.40 on its MSA texts only). Its labels may reflect something other than what the school and learner sets measure. It is reported, not tuned to.
+- **The adult-learner set is still the weakest.** Mean scores climb from A1.1 (42) to B1.1 (73), then fall: B1.2 texts average 69 and B2 66. On GLOSS, the SAMER level alone reaches ρ 0.75, but the book score only 0.39, because GLOSS difficulty barely follows sentence length (ρ 0.22), and syntax still carries 0.43 of the weight. BAREC is native-speaker schooling; adult learners find words harder and long sentences relatively less so. Fitting the weights on learner data as well as BAREC is the next step; GLOSS should then move to a held-out role.
+- **AraEyebility runs backwards and is unexplained.** Texts its readers rated difficult score lowest (49.5, against 60.9 for easy). Almost no measure tracks its labels (sentence length −0.15, parse depth −0.22; SAMER 0.40 on its MSA texts only). Its labels may reflect something other than what the school and learner sets measure. It is reported, not tuned to.
 
 ## Limits
 

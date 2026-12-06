@@ -184,7 +184,32 @@ def book_score(raw: dict, cfg: dict) -> float:
     return sum(dims[k] * w for k, w in used.items()) / sum(used.values())
 
 
+TRUTH = {  # what each set's label is, and how its levels are grouped in the truth-vs-prediction table
+    "emarati": ("school grade", lambda x: f"grade {x:g}"),
+    "dares": ("school grade", lambda x: f"grade {x:g}"),
+    "gloss": ("CEFR level for adult learners", lambda x: CEFR[int(x) - 1]),
+    "araeye": ("readers' rating, 1 easy - 3 difficult (book mean, rounded)", lambda x: f"{round(x):g}"),
+    "hindawi": ("BAREC level of the book (1-19, rounded)", lambda x: f"level {round(x):g}"),
+}
+
+
+def pair_accuracy(pred: list[float], truth: list[float]) -> float:
+    """Of all pairs of texts with different truth labels, the share the prediction puts in the same order.
+    50% is a coin toss, 100% a perfect ranking; ties in the prediction count as half right."""
+    right = total = 0.0
+    for i in range(len(truth)):
+        for j in range(i + 1, len(truth)):
+            if truth[i] == truth[j]:
+                continue
+            total += 1
+            agree = (pred[i] - pred[j]) * (truth[i] - truth[j])
+            right += 1 if agree > 0 else 0.5 if agree == 0 else 0
+    return right / total
+
+
 def main() -> None:
+    import csv
+
     from scipy.stats import spearmanr
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--compare", type=Path, help="an older weights.json to score the same texts with")
@@ -196,16 +221,46 @@ def main() -> None:
     configs = {"now": score.config("ar")}
     if args.compare:
         configs = {"before": json.loads(args.compare.read_text(encoding="utf-8"))["ar"], **configs}
-    results = {}
-    print(f"\n| Set | Texts | {' | '.join(f'rho {c}' for c in configs)} |\n|---|---|{'---|' * len(configs)}")
+    # baseline: sentence length alone, the core of the classic readability formulas
+    models = {"sentence length only": lambda raw: raw["sentence_len"],
+              **{f"model {c}": (lambda raw, cfg=cfg: book_score(raw, cfg)) for c, cfg in configs.items()}}
+    names = list(models)
+    summary = ["# Arabic benchmark: truth vs model", "",
+               "Truth is each text's human label. The model is the book score. **Pairs in order**: of every two texts "
+               "with different truth labels, the share the model ranks the same way (50% = coin toss, 100% = perfect). "
+               "**rho**: Spearman rank correlation with the truth (1 = same order, 0 = unrelated).", "",
+               "| Set | Texts | " + " | ".join(f"{m}: pairs in order / rho" for m in names) + " |",
+               "|---|---|" + "---|" * len(names)]
+    details, rows = [], []
     for name, its in items.items():
         scored = [it for it in its if raws.get(it["id"])]
-        labels = [it["label"] for it in scored]
-        rhos = {c: float(spearmanr([book_score(raws[it["id"]], cfg) for it in scored], labels).statistic)
-                for c, cfg in configs.items()}
-        results[name] = {"n": len(scored), **rhos}
-        print(f"| {name} | {len(scored)} | {' | '.join(f'{r:+.3f}' for r in rhos.values())} |")
-    (DIR / "results.json").write_text(json.dumps(results, indent=1))
+        truth = [it["label"] for it in scored]
+        preds = {m: [f(raws[it["id"]]) for it in scored] for m, f in models.items()}
+        summary.append(f"| {name} | {len(scored)} | " + " | ".join(
+            f"{pair_accuracy(preds[m], truth):.0%} / {spearmanr(preds[m], truth).statistic:+.2f}" for m in names) + " |")
+        label, group = TRUTH[name]
+        model_names = [m for m in names if m.startswith("model")]
+        details += [f"## {name}: truth = {label}", "",
+                    "| Truth | Texts | " + " | ".join(f"mean score, {m}" for m in model_names) + " |",
+                    "|---|---|" + "---|" * len(model_names)]
+        groups = {}
+        for i, it in enumerate(scored):
+            groups.setdefault(group(it["label"]), []).append(i)
+        for g, idx in sorted(groups.items(), key=lambda kv: statistics.fmean(truth[i] for i in kv[1])):
+            details.append(f"| {g} | {len(idx)} | " + " | ".join(
+                f"{statistics.fmean(preds[m][i] for i in idx):.1f}" for m in model_names) + " |")
+        details.append("")
+        for i, it in enumerate(scored):
+            rows.append({"set": name, "id": it["id"], "title": it.get("title", ""), "truth": it["label"],
+                         **{m: round(preds[m][i], 2) for m in names}})
+    report = "\n".join(summary + ["", "If the model is right, the mean score climbs as the truth level rises.", ""] + details)
+    print("\n" + report)
+    (DIR / "report.md").write_text(report, encoding="utf-8")
+    with open(DIR / "texts.csv", "w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+    print(f"\nwrote {DIR / 'report.md'} and every text's truth and scores to {DIR / 'texts.csv'}")
 
 
 if __name__ == "__main__":

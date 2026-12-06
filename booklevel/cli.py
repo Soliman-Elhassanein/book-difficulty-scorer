@@ -5,11 +5,13 @@
   books next [FOLDER]          score every book in FOLDER (default: books/) and list the good stretches
   books level                  show your level per language and the books you rated
   books test en|ar             5-minute vocabulary test: a starting level before you've rated anything
+  books report [FOLDER]        write one results table per language (default: results/)
 """
 import argparse
 import datetime
 import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -210,6 +212,78 @@ def cmd_test(args) -> None:
     print(f"\nYou know roughly {size:,.0f} {LANG_NAMES[args.lang]} words. Your level is now {lvl:.0f}.")
 
 
+REPORT_NOTES = {
+    "en": "Translations are scored as the English text, not the original.",
+    "ar": ("Predictability, tashkeel and morphology are shown but not counted: in the BAREC calibration data "
+           "they run against their research direction or add nothing (see doc/calibration.md). For ornate "
+           "prose, a high predictability or tashkeel bar means harder than the score says. Classical texts "
+           "have few full stops, which inflates sentence length, and the dialect detector has no Classical "
+           "Arabic class, so a small \"dialect\" share there is classical text."),
+}
+
+
+def _title(book: dict) -> str:
+    return re.sub(r"^\d{1,3} ", "", book["name"])  # drop a file-name numbering like "053 "
+
+
+def _report_table(lang: str, library: dict, ratings: dict, tests: dict) -> tuple[str, int] | None:
+    books = sorted((b for b in library.values() if b["lang"] == lang), key=lambda b: b["score"])
+    if not books:
+        return None
+    name, weights = LANG_NAMES[lang], score.config(lang)["weights"]
+    lvl = reader.level(lang, ratings, library, tests)
+    counted = [d for d in DIM_ORDER if d != "length" and weights.get(d, 0) > 0 and any(d in b["dims"] for b in books)]
+    shown = [d for d in DIM_ORDER if d != "length" and d not in counted and any(d in b["dims"] for b in books)]
+    rated = [b for b in books if b["path"] in ratings]
+    lines = [f"# {name} book scores", ""]
+    if lvl is None:
+        lines += [f"{len(books)} {name} books. **No {name} level yet**, so there are no verdicts: rate a finished "
+                  f"{name} book (`books finished FILE RATING`) or take the test (`books test {lang}`).", ""]
+    else:
+        anchor = "; ".join(f"*{_title(b)}* rated {ratings[b['path']]['rating']}" for b in rated) or "your vocabulary test"
+        stretch = [_title(b) for b in books if b["path"] not in ratings
+                   and reader.verdict(reader.predicted_feel(b, ratings, library, tests)[0]).startswith("slightly")]
+        lines += [f"{len(books)} {name} books. Your {name} level is **{lvl:.0f}** (from {anchor}).", "",
+                  f"**Stretch books now (5–15 points above your level):** {', '.join(stretch) or 'none in this list'}.", ""]
+    lines += ["Scores are 0–100, higher = harder. Book score weights: "
+              + ", ".join(f"{d} {weights[d]:.2f}" for d in sorted(counted, key=lambda d: -weights[d]))
+              + f", length {score.LENGTH_WEIGHT:.2f}. Columns marked * are shown but not counted. "
+              "\"Should feel\" is the predicted rating for you (50 = just right). " + REPORT_NOTES[lang], ""]
+    head = ["#", "Book", "Score", "Verdict for you", "Should feel"] + [d.capitalize() for d in counted] \
+        + [d.capitalize() + "*" for d in shown] + (["Voweled", "Dialect"] if lang == "ar" else []) + ["Words", "Hardest part"]
+    lines += ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
+    for i, b in enumerate(books, 1):
+        feel = reader.predicted_feel(b, ratings, library, tests)
+        if b["path"] in ratings:
+            verdict = f"*rated {ratings[b['path']]['rating']}*"
+        elif feel:
+            verdict = reader.verdict(feel[0])
+            verdict = f"**{verdict}**" if verdict.startswith("slightly") else verdict
+        else:
+            verdict = "–"
+        hard = max(b["sections"], key=lambda s: s["score"]) if b["sections"] else None
+        cells = [str(i), _title(b), f"{b['score']:.1f}", verdict, f"{feel[0]:.0f}" if feel else "–"]
+        cells += [f"{b['dims'][d]:.0f}" if d in b["dims"] else "–" for d in counted + shown]
+        if lang == "ar":
+            dialect = b["raw"].get("dialect")
+            cells += [f"{100 * b['raw']['voweled']:.0f}%", "–" if dialect is None else f"{100 * dialect:.0f}%"]
+        cells += [f"{b['raw']['words']:,}", f"{hard['title'][:40]} ({hard['score']:.0f})" if hard else "–"]
+        lines.append("| " + " | ".join(c.replace("|", "/") for c in cells) + " |")
+    return "\n".join(lines) + "\n", len(books)
+
+
+def cmd_report(args) -> None:
+    library, ratings, tests = _load(LIBRARY), _load(RATINGS), _load(TESTS)
+    args.folder.mkdir(parents=True, exist_ok=True)
+    for lang, name in LANG_NAMES.items():
+        found = _report_table(lang, library, ratings, tests)
+        if found:
+            table, count = found
+            out = args.folder / f"{name.lower()}-books.md"
+            out.write_text(table, encoding="utf-8")
+            print(f"wrote {out} ({count} books)")
+
+
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(prog="books", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -227,6 +301,9 @@ def main(argv: list[str] | None = None) -> None:
     s = sub.add_parser("test", help="vocabulary test for a starting level")
     s.add_argument("lang", choices=list(LANG_NAMES))
     s.set_defaults(func=cmd_test)
+    s = sub.add_parser("report", help="write one results table per language")
+    s.add_argument("folder", type=Path, nargs="?", default=ROOT / "results")
+    s.set_defaults(func=cmd_report)
     args = p.parse_args(argv)
     if getattr(args, "file", None) and not args.file.exists():
         sys.exit(f"No such file: {args.file}")

@@ -300,3 +300,19 @@ def test_calibration_keeps_research_direction_when_corpus_disagrees():
     lo, hi = anchors["bits"]
     assert lo < hi                                   # still: more surprise = harder
     assert "bits" in anchors["_conflicts"] and "sentence_len" not in anchors["_conflicts"]
+
+
+def test_report_writes_one_table_per_language(tmp_path, monkeypatch):
+    lib = {"e": {**_book(30), "path": "e", "name": "053 Easy Book", "dims": {"vocabulary": 30, "syntax": 30, "variety": 10},
+                 "raw": {"n98": 5000, "words": 1000}, "sections": [{"title": "Ch 1", "score": 31}]},
+           "a": {**_book(60, lang="ar"), "path": "a", "name": "كتاب", "dims": {"vocabulary": 60, "syntax": 60},
+                 "raw": {"n98": 5000, "words": 2000, "voweled": 0.1, "dialect": None}, "sections": []}}
+    monkeypatch.setattr(cli, "LIBRARY", tmp_path / "library.json")
+    monkeypatch.setattr(cli, "RATINGS", tmp_path / "ratings.json")
+    monkeypatch.setattr(cli, "TESTS", tmp_path / "tests.json")
+    (tmp_path / "library.json").write_text(json.dumps(lib))
+    (tmp_path / "ratings.json").write_text(json.dumps({"e": {"rating": 50, "date": "2026-01-01"}}))
+    cli.main(["report", str(tmp_path / "out")])
+    en, ar = (tmp_path / "out" / "english-books.md").read_text(), (tmp_path / "out" / "arabic-books.md").read_text()
+    assert "level is **30**" in en and "| Easy Book |" in en  # file-name numbering dropped
+    assert "No Arabic level yet" in ar and "| كتاب |" in ar and "10%" in ar

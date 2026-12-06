@@ -10,6 +10,7 @@ uv run books check "path/to/next-book.pdf"     # score a book against your level
 uv run books next                              # rank every book in books/ (or: books next FOLDER)
 uv run books level                             # your level, vocabulary and rated books
 uv run books test en                           # 5-minute vocabulary test: a starting level (en or ar)
+uv run books report                            # write results/english-books.md and results/arabic-books.md
 ```
 
 Files: `.txt`, `.epub`, `.pdf`. PDFs need a text layer, and Arabic PDFs often extract badly, so prefer EPUB or TXT. Scoring a novel takes one to a few minutes the first time; after that it's saved in `data/library.json`. Your ratings live in `data/ratings.json`, and test results in `data/tests.json`.
@@ -41,7 +42,7 @@ Each book gets a 0–100 score per dimension, combined into one difficulty score
 
 The weights, and the direction of each measure, are fitted on texts with known difficulty: CLEAR for English and BAREC for Arabic (`uv run python -m booklevel.calibrate`, written to `booklevel/weights.json`). A dimension the data gives no weight is still shown, marked "shown, not counted". Each book's raw measures are saved, so after a recalibration the library rescores in seconds instead of rerunning the language analysis.
 
-Scored results for 102 English books (100 Gutenberg classics plus two EPUBs) are in [results/book-scores.md](results/book-scores.md).
+Scored results, one table per language, are in [results/english-books.md](results/english-books.md) (102 books: 100 Gutenberg classics plus two EPUBs) and [results/arabic-books.md](results/arabic-books.md). Regenerate them with `uv run books report`. In the English list, the Bhagavad Gita is Edwin Arnold's translation, and Kafka's *The Castle* is missing because its English translation isn't public domain.
 
 The report also names the hardest and easiest chapter. It finds chapters from EPUB structure or from "Chapter …" / "الفصل …" headings, and falls back to 3,000-word parts. Tables of contents are skipped. In EPUBs, sections come from the book's own table of contents, down to anchors inside files, and extras like acknowledgments, notes, indexes and reading-group guides are dropped.
 
@@ -65,6 +66,6 @@ The report also names the hardest and easiest chapter. It finds chapters from EP
 ## Develop
 
 ```sh
-uv run pytest                               # 31 tests
+uv run pytest                               # 32 tests
 uv run python -m booklevel.calibrate        # refit weights (downloads CLEAR and BAREC to data/calibration/)
 ```

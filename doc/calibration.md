@@ -65,7 +65,7 @@ None of the directions conflicts with the research.
 - **Easiest:** The Wonderful Wizard of Oz, The Trial, Grimm's Fairy Tales, Alice.
 - **Hardest:** Leviathan, Beyond Good and Evil, Don Quixote, The Canterbury Tales.
 
-The full table is in [book-scores.md](../results/book-scores.md).
+The full table is in [english-books.md](../results/english-books.md).
 
 ## Arabic: BAREC corpus
 

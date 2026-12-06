@@ -5,7 +5,8 @@
   books next [FOLDER]          score every book in FOLDER (default: books/) and list the good stretches
   books level                  show your level per language and the books you rated
   books test en|ar             5-minute vocabulary test: a starting level before you've rated anything
-  books report [FOLDER]        write one results table per language (default: results/)
+  books report [FOLDER]        write one results table per language (default: results/);
+                               --books DIR limits it to the books in DIR
 """
 import argparse
 import datetime
@@ -223,18 +224,23 @@ REPORT_NOTES = {
 
 
 def _title(book: dict) -> str:
-    return re.sub(r"^\d{1,3} ", "", book["name"])  # drop a file-name numbering like "053 "
+    """The book's file name without numbering ("053 "), download-site tags ("(Z-Library)", "- libgen.li",
+    "(z-lib.org)"), empty "(—)" and copy markers ("(1)"), and with underscores as spaces."""
+    name = re.sub(r"^\d{1,3} ", "", book["name"]).replace("_", " ")
+    name = re.sub(r"\s*\([^()]*\b(?:z-?lib|libgen|1lib)[^()]*\)|\s*-\s*libgen\.\w+|\s*\((?:—|-|\d)\)", "", name, flags=re.I)
+    return " ".join(name.split())
 
 
-def _report_table(lang: str, library: dict, ratings: dict, tests: dict) -> tuple[str, int] | None:
-    books = sorted((b for b in library.values() if b["lang"] == lang), key=lambda b: b["score"])
+def _report_table(lang: str, library: dict, ratings: dict, tests: dict, hide: set = frozenset()) -> tuple[str, int] | None:
+    """`hide`: books that set your level but aren't listed (rated books outside the folder being reported)."""
+    books = sorted((b for b in library.values() if b["lang"] == lang and b["path"] not in hide), key=lambda b: b["score"])
     if not books:
         return None
     name, weights = LANG_NAMES[lang], score.config(lang)["weights"]
     lvl = reader.level(lang, ratings, library, tests)
     counted = [d for d in DIM_ORDER if d != "length" and weights.get(d, 0) > 0 and any(d in b["dims"] for b in books)]
     shown = [d for d in DIM_ORDER if d != "length" and d not in counted and any(d in b["dims"] for b in books)]
-    rated = [b for b in books if b["path"] in ratings]
+    rated = [b for b in library.values() if b["lang"] == lang and b["path"] in ratings]
     lines = [f"# {name} book scores", ""]
     if lvl is None:
         lines += [f"{len(books)} {name} books. **No {name} level yet**, so there are no verdicts: rate a finished "
@@ -274,9 +280,15 @@ def _report_table(lang: str, library: dict, ratings: dict, tests: dict) -> tuple
 
 def cmd_report(args) -> None:
     library, ratings, tests = _load(LIBRARY), _load(RATINGS), _load(TESTS)
+    if args.books:  # only the books in one folder; the level still comes from all your ratings
+        shelf = {str(p.resolve()) for p in args.books.iterdir()}
+        library = {k: v for k, v in library.items() if k in shelf or k in ratings}
+        ratings_only = {k for k in library if k not in shelf}
+    else:
+        ratings_only = set()
     args.folder.mkdir(parents=True, exist_ok=True)
     for lang, name in LANG_NAMES.items():
-        found = _report_table(lang, library, ratings, tests)
+        found = _report_table(lang, library, ratings, tests, hide=ratings_only)
         if found:
             table, count = found
             out = args.folder / f"{name.lower()}-books.md"
@@ -303,6 +315,7 @@ def main(argv: list[str] | None = None) -> None:
     s.set_defaults(func=cmd_test)
     s = sub.add_parser("report", help="write one results table per language")
     s.add_argument("folder", type=Path, nargs="?", default=ROOT / "results")
+    s.add_argument("--books", type=Path, help="only list the books in this folder")
     s.set_defaults(func=cmd_report)
     args = p.parse_args(argv)
     if getattr(args, "file", None) and not args.file.exists():

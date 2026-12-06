@@ -118,6 +118,22 @@ def test_epub3_nav_document_gives_titles(tmp_path):
     assert [t for t, _ in extract.read_chapters(path)] == ["Chapter 1", "Chapter 2"]
 
 
+def test_kindle_file_reads_titles_from_pages(tmp_path, monkeypatch):
+    import sys
+    import types
+    page = ('<html><body><p>Contents</p><p>1 Start 2 End</p><mbp:pagebreak/><p>PART ONE</p>'
+            '<mbp:pagebreak/><p>1</p><p>The Start</p><p>' + "alpha " * 400 + '</p><mbp:pagebreak/>'
+            '<p>THE QUIET CHAPTER</p><mbp:pagebreak/><p>' + "beta " * 400 + '</p><mbp:pagebreak/>'
+            '<p>Acknowledgments</p><p>' + "thanks " * 400 + '</p></body></html>')
+    (tmp_path / "book.html").write_text(page)
+    fake = types.SimpleNamespace(extract=lambda p: (str(tmp_path / "unpacked"), str(tmp_path / "book.html")))
+    monkeypatch.setitem(sys.modules, "mobi", fake)
+    (tmp_path / "b.mobi").write_bytes(b"")
+    chapters = extract.read_chapters(tmp_path / "b.mobi")
+    # numbered title kept over the "PART ONE" divider; a title page names the next page; extras dropped
+    assert [t for t, _ in chapters] == ["1 The Start", "THE QUIET CHAPTER"]
+
+
 def test_language_detection():
     assert extract.detect_language(EASY) == "en"
     assert extract.detect_language(EASY_AR) == "ar"
@@ -316,6 +332,16 @@ def test_calibration_keeps_research_direction_when_corpus_disagrees():
     assert "bits" in anchors["_conflicts"] and "sentence_len" not in anchors["_conflicts"]
 
 
+def test_titles_drop_download_clutter():
+    for name, clean in [("053 The Wonderful Wizard of Oz", "The Wonderful Wizard of Oz"),
+                        ("A Novel (Jane Doe)(2016) (Z-Library) (1)", "A Novel (Jane Doe)(2016)"),
+                        ("Jane Doe - An Essay (2011, Some Press) - libgen.li", "Jane Doe - An Essay (2011, Some Press)"),
+                        ("An_Old_Classic_Some_Library_Edition", "An Old Classic Some Library Edition"),
+                        ("A Memoir (Jane Doe)(—) (Z-Library)", "A Memoir (Jane Doe)"),
+                        ("A History (Jane Doe) (z-library.sk, 1lib.sk, z-lib.sk)", "A History (Jane Doe)")]:
+        assert cli._title({"name": name}) == clean
+
+
 def test_report_writes_one_table_per_language(tmp_path, monkeypatch):
     lib = {"e": {**_book(30), "path": "e", "name": "053 Easy Book", "dims": {"vocabulary": 30, "syntax": 30, "variety": 10},
                  "raw": {"n98": 5000, "words": 1000}, "sections": [{"title": "Ch 1", "score": 31}]},
@@ -330,3 +356,9 @@ def test_report_writes_one_table_per_language(tmp_path, monkeypatch):
     en, ar = (tmp_path / "out" / "english-books.md").read_text(), (tmp_path / "out" / "arabic-books.md").read_text()
     assert "level is **30**" in en and "| Easy Book |" in en  # file-name numbering dropped
     assert "No Arabic level yet" in ar and "| كتاب |" in ar and "10%" in ar
+    shelf = tmp_path / "shelf"
+    shelf.mkdir()
+    lib["a"]["path"] = str((shelf / "a.epub").resolve())
+    (tmp_path / "library.json").write_text(json.dumps({lib["a"]["path"]: lib["a"], "e": lib["e"]}))
+    cli.main(["report", str(tmp_path / "only"), "--books", str(shelf)])
+    assert not (tmp_path / "only" / "english-books.md").exists()  # the rated English book isn't on this shelf

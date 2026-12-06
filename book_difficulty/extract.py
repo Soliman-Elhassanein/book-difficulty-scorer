@@ -6,15 +6,20 @@ import unicodedata
 import zipfile
 from pathlib import Path
 
-SUPPORTED = (".txt", ".epub", ".pdf")
+SUPPORTED = (".txt", ".epub", ".pdf", ".mobi", ".azw", ".azw3")
 # EPUB sections that aren't the book itself: they'd skew the score and show up as "hardest part"
 NOT_THE_BOOK = re.compile(
     r"^(acknowledg|copyright|about the author|also by|other books by|contents|table of contents|"
-    r"dedication|praise for|books by|title page|cover|index$|"
-    r"(?:end)?notes$|bibliography$|references$|works cited$|glossary$|"  # whole title only: not "Notes from…"
+    r"dedication|(?:words of )?praise\b|books by|title page|cover|index$|"
+    r"(?:end)?notes$|(?:select(?:ed)? )?bibliography$|references$|works cited$|glossary$|"  # whole title only
+    r"further reading$|chronology$|a note on the (?:text|translation)$|picture acknowledg|"
+    r"(?:[A-Z] ){10}|"  # the A-Z letter run that opens many indexes
     r"شكر|المحتويات|الفهرس|حقوق|عن المؤلف|الإهداء|المراجع$|الهوامش$)",
     re.IGNORECASE)
-STORY_EDGE = re.compile(r"^\s*(prologue|epilogue|introduction|preface|مقدمة|تمهيد|خاتمة)\b", re.IGNORECASE)
+STORY_EDGE = re.compile(r"^\s*(prologue|epilogue|introduction|preface|conclusion|afterword|مقدمة|تمهيد|خاتمة)\b",
+                        re.IGNORECASE)
+NUMBERED = re.compile(r"^\d{1,3}\.? \S")  # "1 The Beginning", "2. The Middle"
+MOBI_TITLE_PAGE_WORDS = 100  # a Kindle section this short is a title page, not text
 TOC_MAX_WORDS = 1000      # a repeated heading with less text under it is a contents line
 MIN_CHAPTER_WORDS = 300   # smaller pieces (title pages, short notes) join the next chapter
 _NUMBER_WORD = (r"(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|"
@@ -37,6 +42,8 @@ def read_chapters(path: Path) -> list[tuple[str, str]]:
         parts = _epub_parts(path)
     elif ext == ".txt":
         parts = _split_headings(path.read_text(encoding="utf-8", errors="ignore"))
+    elif ext in (".mobi", ".azw", ".azw3"):
+        parts = _mobi_parts(path)
     elif ext == ".pdf":
         from pypdf import PdfReader
         parts = _split_headings("\n".join(p.extract_text() or "" for p in PdfReader(path).pages))
@@ -117,12 +124,49 @@ def _epub_parts(path: Path) -> list[tuple[str, str]]:
             for (start, title), nxt in zip(cuts, cuts[1:] + [(len(page), None)]):
                 current = title
                 _add_part(parts, title, page[start:nxt[0]], i)
-    # With real chapter titles, the book runs from the first to the last of them; what's outside
-    # (reading-group guides, excerpts of the next book, author notes) isn't the story.
-    story = [i for i, (t, _) in enumerate(parts) if HEADING.match(t) or STORY_EDGE.match(t)]
-    if len(story) >= 3:
-        parts = parts[story[0]: story[-1] + 1]
-    return parts
+    return _keep_story(parts)
+
+
+def _keep_story(parts: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """With real chapter titles, the book runs from the first to the last of them; what's outside
+    (reading-group guides, excerpts of the next book, author notes) isn't the story."""
+    story = [i for i, (t, _) in enumerate(parts) if HEADING.match(t) or STORY_EDGE.match(t) or NUMBERED.match(t)]
+    return parts[story[0]: story[-1] + 1] if len(story) >= 3 else parts
+
+
+def _mobi_parts(path: Path) -> list[tuple[str, str]]:
+    """Kindle files: unpacked to an EPUB (newer files) or one HTML file with page breaks (older ones)."""
+    import shutil
+
+    import mobi
+    try:
+        tmp, out = mobi.extract(str(path))
+    except Exception as e:  # DRM-protected or damaged files
+        raise ValueError(f"can't unpack {path.name} (DRM-protected?): {e}") from e
+    try:
+        if out.endswith(".epub"):
+            return _epub_parts(Path(out))
+        page = Path(out).read_text(encoding="utf-8", errors="ignore")
+        page = re.sub(r"(?is)<(script|style|head)\b.*?</\1>", " ", page)
+        parts, title_page = [], ""
+        for chunk in re.split(r"(?i)<mbp:pagebreak\s*/?>", page):
+            text = html.unescape(re.sub(r"<[^>]+>", " ", re.sub(r"(?i)</(p|div|h[1-6]|li)\s*>|<br\s*/?>", "\n\n", chunk)))
+            lines = [" ".join(line.split()) for line in text.split("\n") if line.strip()]
+            if not lines:
+                continue
+            # a section opens with its title; a bare chapter number goes with the line after it ("1" / "The Beginning")
+            title = f"{lines[0]} {lines[1]}" if len(lines) > 1 and re.fullmatch(r"\d{1,3}", lines[0]) else lines[0]
+            if len(text.split()) < MOBI_TITLE_PAGE_WORDS:  # a chapter's title page: its title names the next section
+                title_page = title
+                continue
+            if title_page and not (NUMBERED.match(title) or HEADING.match(title)):
+                title = title_page  # a numbered or "Chapter" title of its own wins over a part divider
+            title_page = ""
+            if not NOT_THE_BOOK.match(title):
+                parts.append((title[:80], text))
+        return _keep_story(parts)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 def _add_part(parts: list, title: str, chunk: str, i: int) -> None:

@@ -34,12 +34,17 @@ Steps 1–4 are the slow part, from 20 seconds to a few minutes per book. Their 
 - A file with no contents entry continues the section before it.
 - When the book has no table of contents, the page's own `<h1>`–`<h3>` heading is used instead.
 
+**Kindle (`.mobi`, `.azw`, `.azw3`):** the `mobi` package unpacks DRM-free files. Newer files become an EPUB, which is read as above. Older ones become one HTML file with page breaks (`<mbp:pagebreak>`), and each page becomes a section:
+
+- A section's title is its first line. A bare chapter number joins the line after it ("1" + "The Beginning").
+- A page under 100 words is a title page, so its title names the next section. A numbered or "Chapter" title of the next section's own wins over a part divider.
+
 **Plain text and PDF:** split at headings that `HEADING` matches: "Chapter IV", "Part Twenty-One", "الفصل الثالث" and so on. A table of contents (a run of repeated headings with little text under them) is dropped.
 
 **Not the book:**
 
 - `NOT_THE_BOOK` drops sections by title: acknowledgments, copyright pages, notes, the index, and their Arabic equivalents.
-- When an EPUB has chapter titles, only the run from the first chapter-style title to the last is kept. That cuts reading-group guides and excerpts placed after the story.
+- When an EPUB or Kindle book has chapter titles ("Chapter 4", "4 The Title", "Prologue", "Conclusion"…), only the run from the first to the last is kept. That cuts reading-group guides and excerpts placed after the story.
 
 **Small pieces:** sections under 300 words are merged into the next one.
 

@@ -31,7 +31,7 @@ The Picture of Dorian Gray - Oscar Wilde — English, 76,712 words
 - **Works in English and Arabic**, with a separate scale and level for each language.
 - **Learns your level** from books you rate. After 8 ratings in a language, it also learns which kinds of difficulty matter most to *you*.
 - **Points out the hardest and easiest chapter** of each book.
-- **Reads `.epub`, `.txt` and `.pdf`.** It skips the table of contents, notes, index, acknowledgments and similar extras.
+- **Reads `.epub`, `.mobi` / `.azw3` (DRM-free Kindle files), `.txt` and `.pdf`.** It skips the table of contents, notes, index, acknowledgments and similar extras.
 - **Fitted on real data:** the weights come from 4,724 English passages (CLEAR) and 1,922 Arabic documents (BAREC) with known difficulty.
 
 ## Install
@@ -52,7 +52,7 @@ These download themselves the first time they're needed:
 
 ## Quick start
 
-1. **Put books in `books/`**: `.epub`, `.txt` or `.pdf`. The folder is gitignored.
+1. **Put books in `books/`**: `.epub`, `.mobi`, `.azw3`, `.txt` or `.pdf`. The folder is gitignored.
 2. **Set your level.** Rate a book you've finished, where 50 means "just right, some effort":
 
    ```sh
@@ -79,7 +79,7 @@ Keep rating books as you finish them, and your level moves up with you.
 | `books next [FOLDER]` | Score every book in a folder (default `books/`) and rank them for you. |
 | `books level` | Show your level, vocabulary estimate and rated books, per language. |
 | `books test en\|ar` | Yes/no vocabulary test that gives a starting level. |
-| `books report [FOLDER]` | Write one results table per language (default `results/`). |
+| `books report [FOLDER] [--books DIR]` | Write one results table per language (default `results/`). `--books DIR` lists only the books in that folder. |
 
 Run each one as `uv run books …`. The first score of a full novel takes from 20 seconds to a few minutes. After that it's saved, so it's instant.
 
@@ -148,7 +148,7 @@ For tables ranked against *your* level, run `uv run books report`. It writes `re
 ```text
 book_difficulty/   the package
   cli.py           the books command
-  extract.py       reading epub, txt and pdf into chapters
+  extract.py       reading epub, mobi, txt and pdf into chapters
   english.py       English analysis (spaCy)
   arabic.py        Arabic analysis (CAMeL Tools, Stanza)
   predict.py       language-model surprise
@@ -167,7 +167,7 @@ results/           your tables from `books report` (not in git)
 ## Development
 
 ```sh
-uv run pytest                                  # 33 tests
+uv run pytest                                  # 35 tests
 uvx ruff check book_difficulty tests           # lint
 uv run python -m book_difficulty.calibrate     # refit weights; downloads CLEAR and BAREC to data/calibration/
 ```
@@ -181,6 +181,7 @@ After a recalibration, your library rescores in seconds, because each book's raw
 - **English and Arabic scores are on different scales**, so the tool keeps a separate level for each.
 - **Arabic predictability and tashkeel are shown but not counted.** The Arabic training data ties them to genre: its voweled texts are mostly the Quran and classical poetry. For ornate prose, high bars on these mean the book is harder than its score says.
 - **PDFs need a text layer, and Arabic PDFs often extract badly.** Prefer EPUB or TXT.
+- **Kindle files must be DRM-free.** Books bought from the Kindle store usually aren't.
 
 ## Data and licences
 

@@ -1,0 +1,172 @@
+"""Arabic chapters -> per-sentence facts, using CAMeL Tools (morphology, dialect) and Stanza (parsing).
+
+Every count works on lemmas and clitic-split words, because one written Arabic word can be a whole
+phrase (وبالكتاب = "and with the book"); see doc/research/difficulty-dimensions.md, section 5.
+"""
+import re
+import warnings
+from functools import cache
+
+MAX_SENT_WORDS = 80     # Arabic uses few full stops; longer runs are cut into pieces of this size
+DIALECT_WINDOW = 5      # sentences per dialect-ID call
+PARSE_SAMPLE = 400      # Stanza is slow (~135 sentences/s), so parse a spread-out sample
+UNKNOWN = 10**6
+HARAKAT = re.compile("[ً-ِْ]")         # short vowels, tanwin, sukun (not shadda)
+DIACRITICS = re.compile("[ً-ْٰـ]")  # all marks plus tatweel
+FINAL_MARKS = re.compile("[ً-ْ]+$")
+ARABIC_WORD = re.compile("[ء-ي]+")
+SENTENCE_END = re.compile(r"[.!?؟…؛:\n]+")
+CONTENT_POS = {"noun", "verb", "adj"}
+CONNECTIVES = {
+    "لأن", "لان", "لذلك", "لذا", "لكن", "ولكن", "ثم", "إذن", "اذن", "إذا", "اذا", "لو", "بينما", "رغم",
+    "برغم", "حيث", "كما", "أيضا", "ايضا", "بالتالي", "عندما", "حين", "حتى", "قبل", "بعد", "إلا", "الا",
+    "لكي", "كي", "بل", "أما", "اما", "إنما", "انما", "لما", "كأن", "مع", "إذ",
+}
+
+
+@cache
+def _tools():
+    from camel_tools.disambig.mle import MLEDisambiguator
+    from camel_tools.morphology.analyzer import Analyzer
+    from camel_tools.morphology.database import MorphologyDB
+    return MLEDisambiguator.pretrained(), Analyzer(MorphologyDB.builtin_db())
+
+
+@cache
+def _dialect_model():
+    from camel_tools.dialectid import DIDModel26
+    return DIDModel26.pretrained()
+
+
+@cache
+def _parser():
+    import stanza
+    stanza.download("ar", processors="tokenize,mwt,pos,lemma,depparse", verbose=False)
+    return stanza.Pipeline("ar", processors="tokenize,mwt,pos,lemma,depparse", verbose=False,
+                           tokenize_pretokenized=True)
+
+
+@cache
+def word_ranks() -> dict[str, int]:
+    from wordfreq import top_n_list
+    return {w: i + 1 for i, w in enumerate(top_n_list("ar", 100_000))}
+
+
+def dediac(word: str) -> str:
+    return DIACRITICS.sub("", word)
+
+
+@cache
+def _readings(word: str) -> int:
+    """How many different ways an unvoweled word can be read, ignoring case endings."""
+    _, analyzer = _tools()
+    return len({FINAL_MARKS.sub("", a["diac"]) for a in analyzer.analyze(word) if a.get("pos") != "punc"}) or 1
+
+
+def _split(chapters):
+    for ch, (_, text) in enumerate(chapters):
+        for piece in SENTENCE_END.split(text):
+            raw_words = [w for w in piece.split() if ARABIC_WORD.search(dediac(w))]
+            for i in range(0, len(raw_words), MAX_SENT_WORDS):
+                chunk = raw_words[i:i + MAX_SENT_WORDS]
+                if chunk:
+                    yield ch, chunk
+
+
+def _connective(word: str) -> bool:
+    return word in CONNECTIVES or (word[:1] in "وف" and word[1:] in CONNECTIVES)
+
+
+def sentences(chapters: list[tuple[str, str]]) -> list[dict]:
+    mle, _ = _tools()
+    ranks = word_ranks()
+    out = []
+    for ch, raw_words in _split(chapters):
+        # keep only the Arabic letters (and marks) of each word: drops attached punctuation and digits
+        cleaned = ["".join(ARABIC_WORD.findall(w)) if not HARAKAT.search(w) else
+                   re.sub(r"[^ء-ْٰ]", "", w) for w in raw_words]
+        words = [dediac(w) for w in cleaned]
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            analyses = [d.analyses[0].analysis if d.analyses else {} for d in mle.disambiguate(words)]
+        # names swapped for a common one before the language model sees the text (see english.py)
+        lm_words = ["أحمد" if a.get("pos") == "noun_prop" else w for w, a in zip(words, analyses)]
+        lemmas, rank_list, content = [], [], set()
+        clitics = bplural = ambig = voweled = 0
+        for raw, word, a in zip(cleaned, words, analyses):
+            pos = a.get("pos", "")
+            lex = dediac(a.get("lex", word))
+            if pos == "noun_prop":  # names don't count as vocabulary
+                continue
+            stem = dediac(a.get("d3tok", word).split()[-1]) if a.get("d3tok") else word
+            stem = stem.replace("+", "").replace("_", "")
+            lemmas.append(lex)
+            rank_list.append(min(ranks.get(word, UNKNOWN), ranks.get(lex, UNKNOWN), ranks.get(stem, UNKNOWN)))
+            if pos in CONTENT_POS:
+                content.add(lex)
+            clitics += sum(a.get(k, "0") not in ("0", "na", "") for k in ("prc3", "prc2", "prc1", "prc0", "enc0"))
+            bplural += a.get("num") == "p" and a.get("form_num") == "s"
+            if HARAKAT.search(raw):
+                voweled += 1
+            elif pos in CONTENT_POS and _readings(word) > 1:  # function words are never a real stumble
+                ambig += 1
+        out.append({
+            "ch": ch,
+            "text": " ".join(lm_words),
+            "words": words,
+            "n": len(words),
+            "depth": None,
+            "lemmas": lemmas,
+            "ranks": rank_list,
+            "content": content,
+            "conn": sum(_connective(w) for w in words),
+            "clitics": clitics,
+            "bplural": bplural,
+            "ambig": ambig,
+            "voweled": voweled,
+            "dialect": None,
+        })
+    _add_dialect(out)
+    _add_depth(out)
+    for s in out:
+        del s["words"]
+    return out
+
+
+def _add_dialect(sents: list[dict]) -> None:
+    """Mark sentences as MSA or dialect, judged in windows of 5 sentences.
+
+    The dialect model is unreliable on one short sentence (it sends plain MSA to Gulf cities), but on
+    5-sentence windows it scored BAREC's Wikipedia and Hindawi text 0% dialect and its songs 94%.
+    """
+    windows = [sents[i:i + DIALECT_WINDOW] for i in range(0, len(sents), DIALECT_WINDOW)]
+    windows = [w for w in windows if sum(s["n"] for s in w) >= 10]
+    if not windows:
+        return
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        preds = _dialect_model().predict([" ".join(s["text"] for s in w) for w in windows])
+    for w, p in zip(windows, preds):
+        for s in w:
+            s["dialect"] = p.top != "MSA"
+
+
+def _add_depth(sents: list[dict]) -> None:
+    """Parse-tree depth for an evenly spread sample of sentences (the rest stay None)."""
+    candidates = [s for s in sents if s["n"] >= 3]
+    if not candidates:
+        return
+    step = max(1, len(candidates) // PARSE_SAMPLE)
+    sample = candidates[::step][:PARSE_SAMPLE]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        doc = _parser()([s["words"] for s in sample])
+    for s, parsed in zip(sample, doc.sentences):
+        heads = {w.id: w.head for w in parsed.words}
+        deepest = 0
+        for w in parsed.words:
+            d, h = 0, w.id
+            while heads.get(h, 0) != 0 and d < 100:
+                h, d = heads[h], d + 1
+            deepest = max(deepest, d)
+        s["depth"] = deepest

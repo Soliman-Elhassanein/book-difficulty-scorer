@@ -128,6 +128,7 @@ Dropping the Quran, poetry, scripture, songs and WikiNews from BAREC does not tu
 | gloss | MSA reading passages for adult learners ([DLIFLC GLOSS via Khallaf & Sharoff](https://github.com/Nouran-Khallaf/Arabic-Readability-Corpus)) | CEFR A1.1–B2 | 36 |
 | araeye | excerpts from 92 MSA and Classical books ([AraEyebility](https://doi.org/10.7910/DVN/P5WPNS)) | Easy / Medium / Difficult | 88 |
 | hindawi | whole Hindawi books ([Arabic E-Book Corpus](https://huggingface.co/datasets/mohres/The_Arabic_E-Book_Corpus)), first 12,000 words | BAREC's mean level for that book | 40 |
+| classical | classical books in 13 sciences ([OpenITI](https://openiti.org/)), six 2,000-word stretches each; compared only within a science | step on the traditional study ladder (nahw: Qatr al-Nada, Shudhur, the Alfiyya, Mughni) | 62 |
 
 Only emarati and hindawi share texts with the BAREC calibration data, and their labels (school grade, a whole book's level) are not what the weights were fitted to.
 
@@ -140,6 +141,7 @@ Only emarati and hindawi share texts with the BAREC calibration data, and their 
 | gloss | 56% / 0.22 | 64% / 0.33 | **66% / 0.39** |
 | araeye | 45% / −0.15 | 45% / −0.13 | 43% / −0.20 |
 | hindawi | 71% / 0.58 | 69% / 0.59 | **77% / 0.73** |
+| classical | 58% / 0.32 | 57% / 0.34 | 58% / 0.26 |
 
 The benchmark also writes `data/benchmark/report.md`, with the model's mean score at each truth level (it should climb as the level rises), and `data/benchmark/texts.csv`, with every text's truth label and scores.
 
@@ -147,6 +149,10 @@ The benchmark also writes `data/benchmark/report.md`, with the model's mean scor
 
 - **Four of five sets improve,** most on separate school passages (DARES) and whole books (Hindawi).
 - **The adult-learner set is still the weakest.** Mean scores climb from A1.1 (42) to B1.1 (73), then fall: B1.2 texts average 69 and B2 66. On GLOSS, the SAMER level alone reaches ρ 0.75, but the book score only 0.39, because GLOSS difficulty barely follows sentence length (ρ 0.22), and syntax still carries 0.43 of the weight. BAREC is native-speaker schooling; adult learners find words harder and long sentences relatively less so. Fitting the weights on learner data as well as BAREC is the next step; GLOSS should then move to a held-out role.
+- **Classical books: barely better than a coin toss (58%), the same as sentence length alone.** The ladders and their sources are in `book_difficulty/classical_benchmark.json` and [research/raw/classical-ladders-glm.md](research/raw/classical-ladders-glm.md). Two causes:
+  - **Sentence splitting breaks on classical layout.** Unpunctuated prose and verse written as one line run to the 80-word cap (*Nukhbat al-Fikar* 66.9 words per "sentence", the *Bayquniyya* 67.8), while verse set one half-line per line (the *Alfiyya*, 4.7) and short hadith reports (*Umdat al-Ahkam*, 6.2) look like very short sentences. Syntax carries 0.43 of the weight, so layout decides much of the score. A punctuation-free sentence splitter (ARASEG, see [research/raw/arabic-methods-glm.md](research/raw/arabic-methods-glm.md)) is the fix.
+  - **A ladder orders books by the knowledge they assume, not only by how hard they read.** Compressed matns (*Akhsar al-Mukhtasarat*, *Matn Abi Shuja'*) score high and the large works later on the ladder (*al-Insaf*, *Rawdat al-Talibin*) lower; hadith collections (*Bulugh al-Maram*, a step-3 book) read simply but assume fiqh knowledge. The score has no dimension for technical-term load.
+- **Matn vs sharh (28 same-content pairs, no truth):** the sharh scores easier in 9 of 21 pairs. It does when the matn is a compressed handbook (*Nukhba* 70 → *Nuzhat al-Nazar* 40; *Abu Shuja'* 67 → *Fath al-Qarib* 45) and not when the base is a hadith collection (*Bulugh al-Maram* 28 → *Subul al-Salam* 65).
 - **AraEyebility runs backwards and is unexplained.** Texts its readers rated difficult score lowest (49.5, against 60.9 for easy). Almost no measure tracks its labels (sentence length −0.15, parse depth −0.22; SAMER 0.40 on its MSA texts only). Its labels may reflect something other than what the school and learner sets measure. It is reported, not tuned to.
 
 ## Limits

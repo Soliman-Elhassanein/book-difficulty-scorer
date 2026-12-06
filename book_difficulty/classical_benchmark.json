@@ -1,0 +1,580 @@
+{
+ "ladders": [
+  {
+   "science": "nahw",
+   "level": 2,
+   "book": "0761JamalDinIbnHisham.MatnQatrNada",
+   "sources": 3,
+   "title": "متن قطر الندى وبل الصدى"
+  },
+  {
+   "science": "nahw",
+   "level": 3,
+   "book": "0761JamalDinIbnHisham.MatnShudhurDhahab",
+   "sources": 2,
+   "title": "متن شذور الذهب"
+  },
+  {
+   "science": "nahw",
+   "level": 3.5,
+   "book": "0672IbnMalik.Alfiyya",
+   "sources": 4,
+   "title": "ألفية ابن مالك"
+  },
+  {
+   "science": "nahw",
+   "level": 5,
+   "book": "0761JamalDinIbnHisham.MughniLabib",
+   "sources": 2,
+   "title": "مغني اللبيب"
+  },
+  {
+   "science": "sarf",
+   "level": 4,
+   "book": "0669IbnCusfurHadramiIshbili.MumticKabirFiTasrif",
+   "sources": 1,
+   "title": "الممتع الكبير في التصريف"
+  },
+  {
+   "science": "sarf",
+   "level": 5,
+   "book": "0392IbnJinniMawsili.Khasais",
+   "sources": 1,
+   "title": "الخصائص"
+  },
+  {
+   "science": "balagha",
+   "level": 1,
+   "book": "1362AhmadHashimi.JawahirBalagha",
+   "sources": 1,
+   "title": "جواهر البلاغة: في المعاني والبيان والبديع"
+  },
+  {
+   "science": "balagha",
+   "level": 2,
+   "book": "0739JalalDinQazwini.TalkhisMiftah",
+   "sources": 1,
+   "title": "تلخيص المفتاح"
+  },
+  {
+   "science": "balagha",
+   "level": 2.5,
+   "book": "0471CabdQahirJurjani.DalailIcjaz",
+   "sources": 1,
+   "title": "دلائل الإعجاز"
+  },
+  {
+   "science": "usul",
+   "level": 1,
+   "book": "0478ImamHaramaynJuwayni.Waraqat",
+   "sources": 3,
+   "title": "الورقات"
+  },
+  {
+   "science": "usul",
+   "level": 2,
+   "book": "0741IbnAhmadGharnatiKalbi.TaqribWusul",
+   "sources": 1,
+   "title": "تقريب الوصول إلي علم الأصول"
+  },
+  {
+   "science": "usul",
+   "level": 2.5,
+   "book": "0476AbuIshaqShirazi.LumacFiUsulFiqh",
+   "sources": 1,
+   "title": "اللمع في أصول الفقه"
+  },
+  {
+   "science": "usul",
+   "level": 3,
+   "book": "0620IbnQudamaMaqdisi.RawdatNazir",
+   "sources": 1,
+   "title": "روضة الناظر وجنة المناظر"
+  },
+  {
+   "science": "usul",
+   "level": 3,
+   "book": "0684ShihabDinQarafi.SharhTanqih",
+   "sources": 1,
+   "title": "شرح تنقيح الفصول"
+  },
+  {
+   "science": "hadith",
+   "level": 1,
+   "book": "0676Nawawi.ArbacunaNawawiyya",
+   "sources": 3,
+   "title": "الأربعون النووية"
+  },
+  {
+   "science": "hadith",
+   "level": 2,
+   "book": "0600CabdGhaniMaqdisi.CumdatAhkam",
+   "sources": 1,
+   "title": "عمدة الأحكام الكبرى"
+  },
+  {
+   "science": "hadith",
+   "level": 3,
+   "book": "0852IbnHajarCasqalani.BulughMaram",
+   "sources": 1,
+   "title": "بلوغ المرام من أدلة الأحكام"
+  },
+  {
+   "science": "hadith",
+   "level": 4,
+   "book": "0256Bukhari.Sahih",
+   "sources": 1,
+   "title": "صحيح البخاري"
+  },
+  {
+   "science": "mustalah",
+   "level": 1,
+   "book": "1080IbnMuhammadBayquniDimashqi.ManzumaBayquniyya",
+   "sources": 2,
+   "title": "البيقونية"
+  },
+  {
+   "science": "mustalah",
+   "level": 2,
+   "book": "0852IbnHajarCasqalani.NukhbatFikar",
+   "sources": 3,
+   "title": "نخبة الفكر في مصطلح أهل الأثر"
+  },
+  {
+   "science": "mustalah",
+   "level": 2.5,
+   "book": "0748Dhahabi.MuqizaFiCilmMustalahHadith",
+   "sources": 2,
+   "title": "الموقظة في علم مصطلح الحديث"
+  },
+  {
+   "science": "mustalah",
+   "level": 4,
+   "book": "0643IbnSalahShahrazuri.MuqaddimatCulumHadith",
+   "sources": 1,
+   "title": "مقدمة ابن الصلاح"
+  },
+  {
+   "science": "mustalah",
+   "level": 5,
+   "book": "0911Suyuti.TadribRawi",
+   "sources": 1,
+   "title": "تدريب الراوي"
+  },
+  {
+   "science": "aqeedah",
+   "level": 1,
+   "book": "1206IbnCabdWahhab.ThalathatUsul",
+   "sources": 3,
+   "title": "ثلاثة الأصول"
+  },
+  {
+   "science": "aqeedah",
+   "level": 2,
+   "book": "1206IbnCabdWahhab.Tawhid",
+   "sources": 4,
+   "title": "كتاب التوحيد"
+  },
+  {
+   "science": "aqeedah",
+   "level": 2.5,
+   "book": "0620IbnQudamaMaqdisi.LumcatIctiqad",
+   "sources": 1,
+   "title": "لمعة الاعتقاد"
+  },
+  {
+   "science": "aqeedah",
+   "level": 3,
+   "book": "0728IbnTaymiyya.CaqidaWasitiyya",
+   "sources": 4,
+   "title": "العقيدة الواسطية"
+  },
+  {
+   "science": "aqeedah",
+   "level": 4,
+   "book": "0728IbnTaymiyya.HamawiyyaKubra",
+   "sources": 1,
+   "title": "الفتوى الحموية الكبرى"
+  },
+  {
+   "science": "aqeedah",
+   "level": 5,
+   "book": "0728IbnTaymiyya.RisalaTadmuriyya",
+   "sources": 1,
+   "title": "التدمرية: تحقيق الإثبات للأسماء والصفات وحقيقة الجمع بين القدر والشرع"
+  },
+  {
+   "science": "fiqh hanbali",
+   "level": 1,
+   "book": "1083IbnBalbanDimashqi.AkhsarMukhtasarat",
+   "sources": 1,
+   "title": "أخصر المختصرات في الفقه على مذهب الإمام أحمد بن حنبل"
+  },
+  {
+   "science": "fiqh hanbali",
+   "level": 1,
+   "book": "1051IbnYunusBuhutiHanbali.CumdatTalib",
+   "sources": 1,
+   "title": "عمدة الطالب لنيل المآرب"
+  },
+  {
+   "science": "fiqh hanbali",
+   "level": 2,
+   "book": "0968IbnAhmadAbuNajaHajjawi.ZadMustaqnic",
+   "sources": 2,
+   "title": "زاد المستقنع في اختصار المقنع"
+  },
+  {
+   "science": "fiqh hanbali",
+   "level": 2,
+   "book": "1033MarciKarmi.DalilTalibCalaMadhhabIbnHanbal",
+   "sources": 1,
+   "title": "دليل الطالب"
+  },
+  {
+   "science": "fiqh hanbali",
+   "level": 3,
+   "book": "0972IbnAhmadIbnNajjarHanbali.MuntahaIradat",
+   "sources": 3,
+   "title": "منتهى الإرادات"
+  },
+  {
+   "science": "fiqh hanbali",
+   "level": 3,
+   "book": "0968IbnAhmadAbuNajaHajjawi.Iqnac",
+   "sources": 3,
+   "title": "الإقناع في فقه الإمام أحمد بن حنبل"
+  },
+  {
+   "science": "fiqh hanbali",
+   "level": 4,
+   "book": "0885CalaDinMardawi.Insaf",
+   "sources": 1,
+   "title": "الإنصاف في معرفة الراجح من الخلاف على مذهب الإمام أحمد بن حنبل"
+  },
+  {
+   "science": "fiqh shafii",
+   "level": 1,
+   "book": "0593IbnHusaynShihabDinIsbahani.GhayaWaTaqrib",
+   "sources": 3,
+   "title": "متن أبي شجاع المسمى الغاية والتقريب"
+  },
+  {
+   "science": "fiqh shafii",
+   "level": 1,
+   "book": "0769IbnLuluShihabDinIbnNaqibShafici.CumdatSalik",
+   "sources": 1,
+   "title": "عمدة السالك وعدة الناسك"
+  },
+  {
+   "science": "fiqh shafii",
+   "level": 2,
+   "book": "0977KhatibShirbini.Iqnac",
+   "sources": 2,
+   "title": "الإقناع في حل ألفاظ أبي شجاع"
+  },
+  {
+   "science": "fiqh shafii",
+   "level": 3,
+   "book": "0676Nawawi.MinhajTalibin",
+   "sources": 2,
+   "title": "منهاج الطالبين وعمدة المفتين"
+  },
+  {
+   "science": "fiqh shafii",
+   "level": 4,
+   "book": "0977KhatibShirbini.MughniMuhtaj",
+   "sources": 1,
+   "title": "مغني المحتاج الى معرفة معاني ألفاظ المنهاج"
+  },
+  {
+   "science": "fiqh shafii",
+   "level": 4,
+   "book": "0974IbnHajarHaytami.TuhfatMuhtaj",
+   "sources": 2,
+   "title": "تحفة المحتاج في شرح المنهاج"
+  },
+  {
+   "science": "fiqh shafii",
+   "level": 5,
+   "book": "0676Nawawi.RawdatTalibin",
+   "sources": 1,
+   "title": "روضة الطالبين وعمدة المفتين"
+  },
+  {
+   "science": "fiqh maliki",
+   "level": 2,
+   "book": "0386IbnAbiZaydQayrawani.Risala",
+   "sources": 3,
+   "title": "رسالة القيرواني"
+  },
+  {
+   "science": "fiqh maliki",
+   "level": 4,
+   "book": "0767KhalilIbnIshaq.MukhtasarKhalil",
+   "sources": 3,
+   "title": "مختصر خليل في فقه إمام دار الهجرة"
+  },
+  {
+   "science": "fiqh maliki",
+   "level": 4,
+   "book": "0954HattabRucayniMaghribi.MawahibJalil",
+   "sources": 2,
+   "title": "مواهب الجليل"
+  },
+  {
+   "science": "fiqh maliki",
+   "level": 4,
+   "book": "1201AhmadDardirAbuBarakat.SharhKabir",
+   "sources": 2,
+   "title": "الشرح الكبير"
+  },
+  {
+   "science": "fiqh hanafi",
+   "level": 1,
+   "book": "1069IbnCammarShurunbulali.NurIdah",
+   "sources": 2,
+   "title": "نور الإيضاح ونجاة الأرواح"
+  },
+  {
+   "science": "fiqh hanafi",
+   "level": 2,
+   "book": "0428AbuHusaynQuduri.Mukhtasar",
+   "sources": 1,
+   "title": "مختصر القدوري في الفقه الحنفي"
+  },
+  {
+   "science": "fiqh hanafi",
+   "level": 2,
+   "book": "0683IbnMahmudMajdDinMawsili.IkhtiyarLiTaclil",
+   "sources": 3,
+   "title": "الاختيار تعليل المختار"
+  },
+  {
+   "science": "fiqh hanafi",
+   "level": 3,
+   "book": "0710IbnAhmadHafizDinNasafi.KanzDaqaiq",
+   "sources": 2,
+   "title": "كنز الدقائق"
+  },
+  {
+   "science": "fiqh hanafi",
+   "level": 4,
+   "book": "0593BurhanDinFarghaniMarghinani.HidayaFiSharhBidaya",
+   "sources": 2,
+   "title": "الهداية شرح البداية"
+  },
+  {
+   "science": "fiqh hanafi",
+   "level": 5,
+   "book": "1252IbnCabidinDimashqi.RaddMukhtar",
+   "sources": 2,
+   "title": "حاشية رد المختار على الدر المختار شرح تنوير الأبصار فقه أبو حنيفة"
+  },
+  {
+   "science": "tafsir",
+   "level": 1.5,
+   "book": "1376CabdRahmanSacdi.TaysirKarimRahman",
+   "sources": 2,
+   "title": "تفسير تيسير الكريم الرحمن في تفسير كلام المنان"
+  },
+  {
+   "science": "tafsir",
+   "level": 2,
+   "book": "0597IbnJawzi.ZadMasir",
+   "sources": 2,
+   "title": "زاد المسير"
+  },
+  {
+   "science": "tafsir",
+   "level": 3,
+   "book": "0774IbnKathir.TafsirQuran",
+   "sources": 2,
+   "title": "تفسير القرآن العظيم"
+  },
+  {
+   "science": "tafsir",
+   "level": 3,
+   "book": "0541IbnCatiyyaAndalusi.MuharrarWajiz",
+   "sources": 1,
+   "title": "المحرر الوجيز في تفسير الكتاب العزيز"
+  },
+  {
+   "science": "tafsir",
+   "level": 4,
+   "book": "0310Tabari.JamicBayan",
+   "sources": 2,
+   "title": "تفسير الطبري = جامع البيان عن تأويل آي القرآن"
+  },
+  {
+   "science": "tafsir",
+   "level": 4,
+   "book": "0741IbnAhmadGharnatiKalbi.TashilLiCulumTanzil",
+   "sources": 1,
+   "title": "التسهيل لعلوم التنزيل"
+  },
+  {
+   "science": "seerah",
+   "level": 2.5,
+   "book": "1345IbnCafifiKhudari.NurYaqin",
+   "sources": 1,
+   "title": "نور اليقين في سيرة سيد المرسلين"
+  },
+  {
+   "science": "seerah",
+   "level": 3,
+   "book": "0213IbnHisham.SiraNabawiyya",
+   "sources": 1,
+   "title": "السيرة النبوية لابن هشام"
+  },
+  {
+   "science": "seerah",
+   "level": 3.5,
+   "book": "0751IbnQayyimJawziyya.ZadMacad",
+   "sources": 1,
+   "title": "زاد المعاد في هدي خير العباد"
+  }
+ ],
+ "pairs": [
+  {
+   "kind": "sharh",
+   "base": "0672IbnMalik.Alfiyya",
+   "derived": "0769IbnCaqilBahaDinMisri.SharhCalaAlfiyya"
+  },
+  {
+   "kind": "sharh",
+   "base": "0672IbnMalik.Alfiyya",
+   "derived": "0686IbnNazim.SharhAlfiyya"
+  },
+  {
+   "kind": "sharh",
+   "base": "0672IbnMalik.Alfiyya",
+   "derived": "0761JamalDinIbnHisham.AwdahMasalik"
+  },
+  {
+   "kind": "sharh",
+   "base": "0761JamalDinIbnHisham.MatnQatrNada",
+   "derived": "0761JamalDinIbnHisham.SharhQatrNada"
+  },
+  {
+   "kind": "sharh",
+   "base": "0761JamalDinIbnHisham.MatnShudhurDhahab",
+   "derived": "0761JamalDinIbnHisham.SharhShudhurDhahab"
+  },
+  {
+   "kind": "sharh",
+   "base": "0646IbnCumarIbnHajibKurdi.KafiyaFiCilmNahw",
+   "derived": "0686RadiDinAstarabadhi.SharhRadiCalaKafiya"
+  },
+  {
+   "kind": "sharh",
+   "base": "0620IbnQudamaMaqdisi.CumdatFiqh",
+   "derived": "0728IbnTaymiyya.SharhCumdatFiqh"
+  },
+  {
+   "kind": "sharh",
+   "base": "0968IbnAhmadAbuNajaHajjawi.ZadMustaqnic",
+   "derived": "1051IbnYunusBuhutiHanbali.RawdMurbic"
+  },
+  {
+   "kind": "sharh",
+   "base": "0428AbuHusaynQuduri.Mukhtasar",
+   "derived": "0800IbnCaliYamaniZabidi.JawharaNayyira"
+  },
+  {
+   "kind": "sharh",
+   "base": "1069IbnCammarShurunbulali.NurIdah",
+   "derived": "1069IbnCammarShurunbulali.MaraqiFalahSharhNurIdah"
+  },
+  {
+   "kind": "sharh",
+   "base": "0593IbnHusaynShihabDinIsbahani.GhayaWaTaqrib",
+   "derived": "0918IbnQasimShamsDinGhazzi.FathQarib"
+  },
+  {
+   "kind": "sharh",
+   "base": "0593IbnHusaynShihabDinIsbahani.GhayaWaTaqrib",
+   "derived": "0977KhatibShirbini.Iqnac"
+  },
+  {
+   "kind": "sharh",
+   "base": "0676Nawawi.MinhajTalibin",
+   "derived": "0977KhatibShirbini.MughniMuhtaj"
+  },
+  {
+   "kind": "sharh",
+   "base": "0844IbnHusaynIbnRaslanRamli.ZubadFiFiqh",
+   "derived": "1004ShamsDinRamli.GhayatBayan"
+  },
+  {
+   "kind": "sharh",
+   "base": "0600CabdGhaniMaqdisi.CumdatAhkam",
+   "derived": "0702IbnDaqiqCidQushayri.IhkamAhkamSharhCumdatAhkam"
+  },
+  {
+   "kind": "sharh",
+   "base": "0852IbnHajarCasqalani.BulughMaram",
+   "derived": "1182IbnIsmacilSancani.SubulSalam"
+  },
+  {
+   "kind": "sharh",
+   "base": "0676Nawawi.ArbacunaNawawiyya",
+   "derived": "0702IbnDaqiqCidQushayri.SharhArbacinaNawawiyya"
+  },
+  {
+   "kind": "sharh",
+   "base": "0852IbnHajarCasqalani.NukhbatFikar",
+   "derived": "0852IbnHajarCasqalani.NuzhatNazar"
+  },
+  {
+   "kind": "sharh",
+   "base": "0852IbnHajarCasqalani.NukhbatFikar",
+   "derived": "1014MullaCaliQari.SharhNukhbatFikr"
+  },
+  {
+   "kind": "sharh",
+   "base": "0478ImamHaramaynJuwayni.Waraqat",
+   "derived": "0864IbnAhmadJalalDinMahalli.SharhWaraqatFiUsulFiqh"
+  },
+  {
+   "kind": "sharh",
+   "base": "0261Muslim.Sahih",
+   "derived": "0676Nawawi.MinhajFiSharhMuslim"
+  },
+  {
+   "kind": "hashiya",
+   "base": "0761JamalDinIbnHisham.SharhQatrNada",
+   "derived": "1270ShihabDinAlusi.HashiyatSharhQatr"
+  },
+  {
+   "kind": "hashiya",
+   "base": "1069IbnCammarShurunbulali.MaraqiFalahSharhNurIdah",
+   "derived": "1231IbnMuhammadHanafiTahtawi.HashiyaCalaMaraqi"
+  },
+  {
+   "kind": "hashiya",
+   "base": "0685NasirDinBaydawi.AnwarTanzil",
+   "derived": "1069ShihabDinKhafaji.HashiyaCalaTafsirBaydawi"
+  },
+  {
+   "kind": "mukhtasar",
+   "base": "0261Muslim.Sahih",
+   "derived": "0656IbnCabdQawiMundhiri.MukhtasarSahihMuslim"
+  },
+  {
+   "kind": "mukhtasar",
+   "base": "0774IbnKathir.TafsirQuran",
+   "derived": "1442MuhammadCaliSabuni.MukhtasarTafsirIbnKathir"
+  },
+  {
+   "kind": "mukhtasar",
+   "base": "0626IbnMuhammadKhwarazmiSakkaki.MiftahCulum",
+   "derived": "0739JalalDinQazwini.TalkhisMiftah"
+  },
+  {
+   "kind": "mukhtasar",
+   "base": "0538JarAllahZamakhshari.Kashshaf",
+   "derived": "0685NasirDinBaydawi.AnwarTanzil"
+  }
+ ]
+}

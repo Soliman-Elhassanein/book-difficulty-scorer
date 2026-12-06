@@ -353,6 +353,16 @@ def test_every_dimension_keeps_a_minimum_weight():
     assert w[0] == max(w)
 
 
+def test_benchmark_compares_only_within_a_science():
+    from book_difficulty import benchmark
+    truth = [1, 2, 1, 2]
+    groups = ["nahw", "nahw", "fiqh", "fiqh"]
+    right = [10, 20, 50, 60]   # each science in the right order, though fiqh scores above nahw overall
+    assert benchmark.pair_accuracy(right, truth, groups) == 1.0
+    assert benchmark.pair_accuracy(right, truth) == 0.75  # across sciences, nahw step 2 vs fiqh step 1 looks wrong
+    assert benchmark.pair_accuracy([10, 10, 50, 40], truth, groups) == 0.25  # a tie counts half
+
+
 def test_titles_drop_download_clutter():
     for name, clean in [("813 - Maurice Leblanc", "813 - Maurice Leblanc"),  # a title that starts with a number stays whole
                         ("A Novel (Jane Doe)(2016) (Z-Library) (1)", "A Novel (Jane Doe)(2016)"),

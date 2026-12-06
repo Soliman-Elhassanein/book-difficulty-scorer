@@ -151,7 +151,7 @@ def cmd_next(args) -> None:
     library, ratings, tests = _load(LIBRARY), _load(RATINGS), _load(TESTS)
     files = sorted(p for p in args.folder.glob("*") if p.suffix.lower() in extract.SUPPORTED)
     if not files:
-        sys.exit(f"No books in {args.folder}/ (txt, epub or pdf)")
+        sys.exit(f"No books in {args.folder}/ ({', '.join(extract.SUPPORTED)})")
     books = []
     for f in files:
         try:
@@ -224,9 +224,9 @@ REPORT_NOTES = {
 
 
 def _title(book: dict) -> str:
-    """The book's file name without numbering ("053 "), download-site tags ("(Z-Library)", "- libgen.li",
-    "(z-lib.org)"), empty "(—)" and copy markers ("(1)"), and with underscores as spaces."""
-    name = re.sub(r"^\d{1,3} ", "", book["name"]).replace("_", " ")
+    """The book's file name without download-site tags ("(Z-Library)", "- libgen.li", "(z-lib.org)"),
+    empty "(—)" and copy markers ("(1)"), and with underscores as spaces."""
+    name = book["name"].replace("_", " ")
     name = re.sub(r"\s*\([^()]*\b(?:z-?lib|libgen|1lib)[^()]*\)|\s*-\s*libgen\.\w+|\s*\((?:—|-|\d)\)", "", name, flags=re.I)
     return " ".join(name.split())
 

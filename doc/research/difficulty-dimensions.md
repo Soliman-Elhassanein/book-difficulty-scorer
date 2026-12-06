@@ -209,7 +209,7 @@ There are three catches:
 
 **2. Reader and book on one scale (Lexile / Rasch).** Calibrate so that reader ability equal to book difficulty means about 75% comprehension. Lexile's target window runs from about 100 points below to 50 points above the reader. That window is a ready-made definition of "comfortable" and "slightly harder" ([research-google.md §3.1](raw/research-google.md)). There is no open-source version of this for either language ([github-glm.md §7](raw/github-glm.md)).
 
-**3. Anchor books.** Readers mark a finished book; the tool suggests neighbours just above and below it. LearnNatively does this for Japanese ([reddit-google.md](raw/reddit-google.md)). This is close to what our current `rate` command already does.
+**3. Anchor books.** Readers mark a finished book; the tool suggests neighbours just above and below it. LearnNatively does this for Japanese ([reddit-google.md](raw/reddit-google.md)). This is close to what the `books finished` command does.
 
 **Ways to estimate the reader's own level:**
 - Short yes/no vocabulary tests: **LexTALE** for English ([Lemhöfer & Broersma 2012](https://pmc.ncbi.nlm.nih.gov/articles/PMC3356522/)) and **LexArabic** for Arabic ([2023](https://link.springer.com/article/10.3758/s13428-023-02286-z)).
@@ -227,7 +227,7 @@ There are three catches:
 ## What this means for our tool
 
 1. **Score each dimension separately** and show them to the reader, plus one combined score. Show chapter-level peaks, not just the book average.
-2. **Arabic pipeline order:** normalize, segment and lemmatize with CAMeL Tools, then compute everything else. The current `books.py` counts raw surface words, so its Arabic rarity and word-length numbers are skewed.
+2. **Arabic pipeline order:** normalize, segment and lemmatize with CAMeL Tools, then compute everything else. The first prototype counted raw surface words, which skewed its Arabic rarity and word-length numbers; the tool now uses CAMeL lemmas.
 3. **Remove proper nouns** before counting rare words.
 4. **Keep English and Arabic on separate scales**, and set comfort and stretch bands from known-word coverage (98% comfortable, 95–97% stretch) or a Lexile-like window.
 5. **Personalize** with native-speaker vs learner status per language, plus rated books, and optionally a LexTALE or LexArabic test.

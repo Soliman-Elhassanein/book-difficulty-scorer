@@ -79,8 +79,10 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "pandas" },
     { name = "pyarrow" },
     { name = "pytest" },
+    { name = "scipy" },
 ]
 
 [package.metadata]
@@ -100,8 +102,10 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "pandas", specifier = ">=2" },
     { name = "pyarrow", specifier = ">=17" },
     { name = "pytest", specifier = ">=8" },
+    { name = "scipy", specifier = ">=1.11" },
 ]
 
 [[package]]

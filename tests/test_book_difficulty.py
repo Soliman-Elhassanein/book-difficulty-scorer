@@ -333,7 +333,7 @@ def test_calibration_keeps_research_direction_when_corpus_disagrees():
 
 
 def test_titles_drop_download_clutter():
-    for name, clean in [("053 The Wonderful Wizard of Oz", "The Wonderful Wizard of Oz"),
+    for name, clean in [("813 - Maurice Leblanc", "813 - Maurice Leblanc"),  # a title that starts with a number stays whole
                         ("A Novel (Jane Doe)(2016) (Z-Library) (1)", "A Novel (Jane Doe)(2016)"),
                         ("Jane Doe - An Essay (2011, Some Press) - libgen.li", "Jane Doe - An Essay (2011, Some Press)"),
                         ("An_Old_Classic_Some_Library_Edition", "An Old Classic Some Library Edition"),
@@ -343,7 +343,7 @@ def test_titles_drop_download_clutter():
 
 
 def test_report_writes_one_table_per_language(tmp_path, monkeypatch):
-    lib = {"e": {**_book(30), "path": "e", "name": "053 Easy Book", "dims": {"vocabulary": 30, "syntax": 30, "variety": 10},
+    lib = {"e": {**_book(30), "path": "e", "name": "Easy Book", "dims": {"vocabulary": 30, "syntax": 30, "variety": 10},
                  "raw": {"n98": 5000, "words": 1000}, "sections": [{"title": "Ch 1", "score": 31}]},
            "a": {**_book(60, lang="ar"), "path": "a", "name": "كتاب", "dims": {"vocabulary": 60, "syntax": 60},
                  "raw": {"n98": 5000, "words": 2000, "voweled": 0.1, "dialect": None}, "sections": []}}
@@ -354,7 +354,7 @@ def test_report_writes_one_table_per_language(tmp_path, monkeypatch):
     (tmp_path / "ratings.json").write_text(json.dumps({"e": {"rating": 50, "date": "2026-01-01"}}))
     cli.main(["report", str(tmp_path / "out")])
     en, ar = (tmp_path / "out" / "english-books.md").read_text(), (tmp_path / "out" / "arabic-books.md").read_text()
-    assert "level is **30**" in en and "| Easy Book |" in en  # file-name numbering dropped
+    assert "level is **30**" in en and "| Easy Book |" in en
     assert "No Arabic level yet" in ar and "| كتاب |" in ar and "10%" in ar
     shelf = tmp_path / "shelf"
     shelf.mkdir()

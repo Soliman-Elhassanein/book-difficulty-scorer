@@ -21,7 +21,7 @@ dependencies = [
 books = "book_difficulty.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=8", "pyarrow>=17"]
+dev = ["pytest>=8", "pyarrow>=17", "pandas>=2", "scipy>=1.11"]
 
 [[tool.uv.index]]
 name = "pytorch-cpu"

@@ -1,71 +1,190 @@
-# Book level scoring
+# Book Difficulty Scorer
 
-Tell it how hard the books you finish felt. It scores new books, English or Arabic, and points you to the ones just above your level, so you keep pushing forward.
+Score English and Arabic books by how hard they are to read, and find the ones just above your level.
 
-## Use
+You tell it how hard the books you finish felt. It scores any new book on several separate dimensions of difficulty, works out your level from your ratings, and points you to books 5–15 points above it, so you keep pushing yourself forward without hitting a wall.
 
-```sh
-uv run books finished "path/to/book.epub" 45   # finished it; it felt 45/100 hard (50 = just right)
-uv run books check "path/to/next-book.pdf"     # score a book against your level
-uv run books next                              # rank every book in books/ (or: books next FOLDER)
-uv run books level                             # your level, vocabulary and rated books
-uv run books test en                           # 5-minute vocabulary test: a starting level (en or ar)
-uv run books report                            # write results/english-books.md and results/arabic-books.md
+For example, for a reader who rated *The Trial* 50 ("just right"):
+
+```text
+$ uv run books check "books/The Picture of Dorian Gray - Oscar Wilde.txt"
+
+The Picture of Dorian Gray - Oscar Wilde — English, 76,712 words
+  Book difficulty: 43/100    Your level (English): 37
+  Verdict: SLIGHTLY HARDER: A GOOD STRETCH; should feel about 57/100 (1 rating)
+  Words you likely know: 96.0%  (98%+ is comfortable; you know roughly 14,192 words)
+  Needs about 11,158 known words to cover 95% of it, 26,990 for 98%
+  Vocabulary     █████░░░░░   51
+  Syntax         █░░░░░░░░░   15
+  Variety        ████░░░░░░   40  (shown, not counted)
+  Cohesion       ██████░░░░   65
+  Predictability ██████░░░░   63  ← biggest factor: dense or unusual phrasing
+  Length         ████████░░   76
+  Hardest part: CHAPTER XI. (67/100); easiest: CHAPTER XX. (28)
 ```
 
-Files: `.txt`, `.epub`, `.pdf`. PDFs need a text layer, and Arabic PDFs often extract badly, so prefer EPUB or TXT. Scoring a novel takes one to a few minutes the first time; after that it's saved in `data/library.json`. Your ratings live in `data/ratings.json`, and test results in `data/tests.json`.
+## What it does
 
-## First-time setup
+- **Scores difficulty on separate dimensions**, so you see *why* a book is hard, not just one number:
+  - vocabulary, sentence structure, how ideas link, and how predictable the phrasing is
+  - for Arabic, also word forms, missing vowels (tashkeel) and dialect
+- **Works in English and Arabic**, with a separate scale and level for each language.
+- **Learns your level** from books you rate. After 8 ratings in a language, it also learns which kinds of difficulty matter most to *you*.
+- **Points out the hardest and easiest chapter** of each book.
+- **Reads `.epub`, `.txt` and `.pdf`.** It skips the table of contents, notes, index, acknowledgments and similar extras.
+- **Fitted on real data:** the weights come from 4,724 English passages (CLEAR) and 1,922 Arabic documents (BAREC) with known difficulty.
+
+## Install
+
+You need [uv](https://docs.astral.sh/uv/). It installs Python 3.12 for you.
 
 ```sh
-uv sync                                   # Python 3.12 and the libraries (~1.5 GB with torch)
-uv run camel_data -i light                # Arabic morphology and dialect data (~500 MB, once)
+git clone https://github.com/Soliman-Elhassanein/book-difficulty-scorer.git
+cd book-difficulty-scorer
+uv sync                        # Python 3.12 and the libraries (about 1.5 GB with torch, CPU build)
+uv run camel_data -i light     # Arabic morphology and dialect data (about 500 MB, once)
 ```
 
-The language models (`distilgpt2`, `aubmindlab/aragpt2-base`) and Stanza's Arabic parser download themselves the first time they're needed.
+These download themselves the first time they're needed:
+
+- the language models: `distilgpt2` for English and `aubmindlab/aragpt2-base` for Arabic
+- Stanza's Arabic parser
+
+## Quick start
+
+1. **Put books in `books/`**: `.epub`, `.txt` or `.pdf`. The folder is gitignored.
+2. **Set your level.** Rate a book you've finished, where 50 means "just right, some effort":
+
+   ```sh
+   uv run books finished "books/A Book I Read.epub" 50
+   ```
+
+   No book to rate yet? Take the 5-minute vocabulary test instead: `uv run books test en` (or `ar`).
+3. **Find your next book:**
+
+   ```sh
+   uv run books next
+   ```
+
+   Books marked `→` are your stretch books.
+
+Keep rating books as you finish them, and your level moves up with you.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `books finished FILE RATING` | Rate a finished book, 0–100 (50 = just right). Sets or updates your level. |
+| `books check FILE` | Score one book and compare it to your level. |
+| `books next [FOLDER]` | Score every book in a folder (default `books/`) and rank them for you. |
+| `books level` | Show your level, vocabulary estimate and rated books, per language. |
+| `books test en\|ar` | Yes/no vocabulary test that gives a starting level. |
+| `books report [FOLDER]` | Write one results table per language (default `results/`). |
+
+Run each one as `uv run books …`. The first score of a full novel takes from 20 seconds to a few minutes. After that it's saved, so it's instant.
 
 ## How it scores
 
-Each book gets a 0–100 score per dimension, combined into one difficulty score. The research behind each dimension is in [doc/research/difficulty-dimensions.md](doc/research/difficulty-dimensions.md), and the fitting results are in [doc/calibration.md](doc/calibration.md).
+Each book gets a 0–100 score on each dimension, where higher means harder. The dimensions are combined with fitted weights into one difficulty score.
 
-| Dimension | Measures | Languages |
+| Dimension | What it measures | Language |
 |---|---|---|
-| Vocabulary | how many of the most common words you'd need to know 95% of the running words (lemmas, names removed) | both |
-| Syntax | words per sentence; parse-tree depth (spaCy, Stanza) | both |
-| Variety | MTLD, a length-stable measure of word variety | both |
-| Cohesion | how often neighbouring sentences share content words; linking words per 100 words | both |
-| Predictability | language-model surprise in bits per word, on a sample of passages | both |
-| Morphology | clitics per word; broken plurals (CAMeL Tools) | Arabic |
-| Tashkeel | unvoweled content words with more than one possible reading | Arabic |
-| Register | share of text not in MSA (dialect ID on 5-sentence windows) | Arabic |
-| Length | total words (fixed small weight) | both |
+| Vocabulary | How many of the most common words you'd need to know to cover 95% of the text (base forms, names removed) | both |
+| Syntax | Words per sentence and parse-tree depth, meaning how deeply clauses nest | both |
+| Variety | MTLD, a measure of word variety that doesn't depend on text length | both |
+| Cohesion | How often neighbouring sentences share content words, and how many linking words ("because", "therefore") there are | both |
+| Predictability | How surprised a language model is by each word | both |
+| Morphology | Clitics per word and broken plurals | Arabic |
+| Tashkeel | Unvoweled words with more than one possible reading | Arabic |
+| Register | Share of text not in Modern Standard Arabic | Arabic |
+| Length | Total words (small fixed weight) | both |
 
-The weights, and the direction of each measure, are fitted on texts with known difficulty: CLEAR for English and BAREC for Arabic (`uv run python -m booklevel.calibrate`, written to `booklevel/weights.json`). A dimension the data gives no weight is still shown, marked "shown, not counted". Each book's raw measures are saved, so after a recalibration the library rescores in seconds instead of rerunning the language analysis.
+**Fitted weights:**
 
-Scored results, one table per language, are in [results/english-books.md](results/english-books.md) (102 books: 100 Gutenberg classics plus two EPUBs) and [results/arabic-books.md](results/arabic-books.md). Regenerate them with `uv run books report`. In the English list, the Bhagavad Gita is Edwin Arnold's translation, and Kafka's *The Castle* is missing because its English translation isn't public domain.
+| Language | Weights | Accuracy on held-out data |
+|---|---|---|
+| English | syntax 0.41, predictability 0.32, vocabulary 0.18, cohesion 0.10 | r = 0.61. This matches the best classic research formula and beats Flesch–Kincaid (0.52). |
+| Arabic | syntax 0.70, vocabulary 0.14, register 0.08, cohesion 0.08 | r = 0.66 |
 
-The report also names the hardest and easiest chapter. It finds chapters from EPUB structure or from "Chapter …" / "الفصل …" headings, and falls back to 3,000-word parts. Tables of contents are skipped. In EPUBs, sections come from the book's own table of contents, down to anchors inside files, and extras like acknowledgments, notes, indexes and reading-group guides are dropped.
+A dimension that gets no weight is still shown, marked "shown, not counted".
+
+- **Research:** why each dimension is there is in [doc/research/difficulty-dimensions.md](doc/research/difficulty-dimensions.md).
+- **Fitting:** how the weights were fitted is in [doc/calibration.md](doc/calibration.md).
 
 ## How it finds your level
 
-- **Up to 7 ratings in a language:** each rating gives one estimate, book score + 50 − your rating. Your level is their average, with each older rating counting 0.8× the next newer one, so the level follows your growth.
-- **8 or more ratings:** a personal model learns how much each dimension matters *to you*, for example whether long sentences bother you more than rare words. It starts from the calibrated weights and only moves as far as your ratings support.
-- **Vocabulary test:** counts as one extra rating, so you have a level from day one. It fades as real ratings come in.
-- **Words you know:** estimated from your ratings and the test. A book that felt 50 is assumed to be read at about 98% known-word coverage.
+- **Your level** is the book score that would feel "just right" (50) to you. Each rating gives one estimate: *book score + 50 − your rating*. Newer ratings count more, so your level follows your progress.
+- **After 8 ratings in a language**, a personal model learns how much each dimension matters to you. For example, it can learn whether long sentences bother you more than rare words.
+- **The vocabulary test** counts as one extra rating, so you have a level from day one.
 
-**Verdict:** how hard the book should feel to you, minus 50.
+**The verdict** compares how hard the book should feel to you against 50:
 
-| Difference | Verdict |
+| How it should feel, minus 50 | Verdict |
 |---|---|
 | under −15 | too easy |
 | −15 to −5 | easy |
 | −5 to +5 | comfortable |
 | **+5 to +15** | **slightly harder: a good stretch** |
-| over +15 | too hard |
+| over +15 | too hard for now |
 
-## Develop
+## Results
+
+[doc/example-scores.md](doc/example-scores.md) has scores for 101 public-domain books: 100 classics from Project Gutenberg and *Kalila wa Dimna*. It lists every dimension and each book's hardest chapter.
+
+For tables ranked against *your* level, run `uv run books report`. It writes `results/english-books.md` and `results/arabic-books.md`. They contain your ratings, so `results/` stays out of git.
+
+## Documentation
+
+| Document | What's in it |
+|---|---|
+| [doc/example-scores.md](doc/example-scores.md) | Example scores for 101 public-domain books |
+| [doc/how-it-works.md](doc/how-it-works.md) | How the code works: the pipeline, each module, the data files, and how to extend it |
+| [doc/calibration.md](doc/calibration.md) | How the weights were fitted, accuracy, and where the Arabic data misleads |
+| [doc/research/difficulty-dimensions.md](doc/research/difficulty-dimensions.md) | Research on what makes text hard, with references |
+| [doc/research/raw/](doc/research/raw/) | The seven source reports behind that research |
+
+## Project layout
+
+```text
+book_difficulty/   the package
+  cli.py           the books command
+  extract.py       reading epub, txt and pdf into chapters
+  english.py       English analysis (spaCy)
+  arabic.py        Arabic analysis (CAMeL Tools, Stanza)
+  predict.py       language-model surprise
+  pipeline.py      chapters -> sentences for the right language
+  score.py         measures -> 0-100 dimensions -> one score
+  reader.py        your level, personal model, verdicts
+  vocabtest.py     the yes/no vocabulary test
+  calibrate.py     fitting weights on CLEAR and BAREC
+  weights.json     the fitted anchors and weights
+tests/             pytest suite
+doc/               documentation and research
+books/, data/      your books, ratings and caches (not in git)
+results/           your tables from `books report` (not in git)
+```
+
+## Development
 
 ```sh
-uv run pytest                               # 32 tests
-uv run python -m booklevel.calibrate        # refit weights (downloads CLEAR and BAREC to data/calibration/)
+uv run pytest                                  # 33 tests
+uvx ruff check book_difficulty tests           # lint
+uv run python -m book_difficulty.calibrate     # refit weights; downloads CLEAR and BAREC to data/calibration/
 ```
+
+After a recalibration, your library rescores in seconds, because each book's raw measures are saved.
+
+## Limits
+
+- **Scores sort books into bands; small gaps don't mean much.** Two books a few points apart may feel the same.
+- **The scales come from school texts for native readers.** That's CLEAR for English and BAREC for Arabic. The personal model is what adapts the weights to you.
+- **English and Arabic scores are on different scales**, so the tool keeps a separate level for each.
+- **Arabic predictability and tashkeel are shown but not counted.** The Arabic training data ties them to genre: its voweled texts are mostly the Quran and classical poetry. For ornate prose, high bars on these mean the book is harder than its score says.
+- **PDFs need a text layer, and Arabic PDFs often extract badly.** Prefer EPUB or TXT.
+
+## Data and licences
+
+- **CLEAR corpus** (Crossley et al.): CC BY-NC-SA 4.0.
+- **BAREC corpus** (Elmadani, Habash & Taha-Thomure, 2025): CC BY-SA 4.0.
+
+Both are downloaded at calibration time; only the fitted numbers are stored here. Your books, ratings, caches and personal results stay in `books/`, `data/` and `results/`, which are not in git.

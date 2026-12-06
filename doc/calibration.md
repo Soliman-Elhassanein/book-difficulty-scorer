@@ -1,10 +1,10 @@
 # Calibration
 
-How the scorer's anchors and weights were fitted, and how well the result predicts difficulty. Rerun it with `uv run python -m booklevel.calibrate`; it writes `booklevel/weights.json`.
+How the scorer's anchors and weights were fitted, and how well the result predicts difficulty. Rerun it with `uv run python -m book_difficulty.calibrate`; it writes `book_difficulty/weights.json`.
 
 ## Method
 
-1. **Measure every text** with the same pipeline used on books (`booklevel/pipeline.py`). The measures are cached in `data/calibration/`.
+1. **Measure every text** with the same pipeline used on books (`book_difficulty/pipeline.py`). The measures are cached in `data/calibration/`.
 2. **Set each measure's direction** from the research (doc/research/difficulty-dimensions.md), not from the corpus. For example, more surprise means harder, and more shared words between sentences means easier.
 3. **Drop measures that don't move with difficulty:** a measure is left out when its Spearman correlation with the target is under 0.05.
 4. **Anchor each measure:** its 2nd percentile on the corpus maps to 0 and its 98th to 100 (reversed when "easier" is the high end).
@@ -65,7 +65,7 @@ None of the directions conflicts with the research.
 - **Easiest:** The Wonderful Wizard of Oz, The Trial, Grimm's Fairy Tales, Alice.
 - **Hardest:** Leviathan, Beyond Good and Evil, Don Quixote, The Canterbury Tales.
 
-The full table is in [english-books.md](../results/english-books.md).
+The full table is in [example-scores.md](example-scores.md).
 
 ## Arabic: BAREC corpus
 

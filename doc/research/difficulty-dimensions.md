@@ -235,7 +235,7 @@ There are three catches:
 
 ## What was built from this
 
-The tool in `booklevel/` implements dimensions 1, 2, 4–8 and 9 (dialect share), plus whole-book length and per-chapter scores. Weights are fitted on CLEAR (English) and BAREC (Arabic); see [../calibration.md](../calibration.md). Dimension 3 (word-level mental load) is left out: English norms exist, but there are no large Arabic ones, so it couldn't work the same way in both languages. Classical Arabic has no detector of its own; it shows up through vocabulary rarity, predictability and the "not MSA" share. Content maturity and layout stay out, as decided above.
+The tool in `book_difficulty/` implements dimensions 1, 2, 4–8 and 9 (dialect share), plus whole-book length and per-chapter scores. Weights are fitted on CLEAR (English) and BAREC (Arabic); see [../calibration.md](../calibration.md). Dimension 3 (word-level mental load) is left out: English norms exist, but there are no large Arabic ones, so it couldn't work the same way in both languages. Classical Arabic has no detector of its own; it shows up through vocabulary rarity, predictability and the "not MSA" share. Content maturity and layout stay out, as decided above.
 
 ## Known gaps
 

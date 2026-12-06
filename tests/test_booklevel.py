@@ -1,0 +1,302 @@
+import json
+import math
+import zipfile
+
+import pytest
+
+from booklevel import arabic, cli, english, extract, predict, reader, score, vocabtest
+
+EASY = "The cat sat on the mat. The dog ran to the park. I like my red ball. We play in the sun. " * 60
+HARD = ("Notwithstanding epistemological reservations, the phenomenological hermeneutics of intersubjectivity, "
+        "which presupposes an ontological substratum irreducible to empirical verification, nonetheless "
+        "engenders methodological antinomies that contemporary jurisprudence has scarcely acknowledged. ") * 20
+EASY_AR = "ذهب الولد إلى البيت. أكل الولد الخبز. لعب الولد مع أخيه في الحديقة. " * 30
+HARD_AR = ("إن الإشكاليات الإبستمولوجية المتعلقة بالتأويلات الفينومينولوجية للذاتية المتبادلة "
+           "تفترض ركيزة أنطولوجية لا تختزل في التحقق التجريبي والاستقراء المنهجي. ") * 20
+
+# a small, fixed calibration so these tests don't depend on the real weights.json
+TEST_CONFIG = {
+    "anchors": {"n95": [3.6, 4.5], "words": [3.3, 5.4], "mtld": [40, 110], "sentence_len": [12, 35],
+                "depth": [3.5, 8], "overlap": [0.6, 0.2], "conn": [1, 5], "bits": [7, 11],
+                "clitics": [0.3, 0.8], "bplural": [0.02, 0.1], "ambig": [0.2, 0.6], "dialect": [0.0, 0.5]},
+    "weights": {"vocabulary": 0.4, "variety": 0.1, "syntax": 0.3, "cohesion": 0.1, "predictability": 0.1,
+                "morphology": 0.1, "tashkeel": 0.1, "register": 0.05},
+}
+
+
+@pytest.fixture(autouse=True)
+def fixed_config(monkeypatch):
+    monkeypatch.setattr(score, "config", lambda lang: TEST_CONFIG)
+
+
+# ---- text extraction ----
+
+def test_chapter_headings_split_the_text():
+    body = ("word " * 400 + "\n")
+    text = f"Title page\n\nCHAPTER I. The Start\n{body}\nChapter 2\n{body}\nCHAPTER III\n{body}"
+    chapters = extract._merge_small(extract._split_headings(text))
+    assert [t for t, _ in chapters] == ["CHAPTER I. The Start", "Chapter 2", "CHAPTER III"]  # title page merged in
+
+
+def test_table_of_contents_is_not_chapters():
+    body = "word " * 1200
+    toc = "Contents\nPART ONE\n 1. The Inn\nPART TWO\n 2. The Ship\nCHAPTER 1. The Inn\n\n" + "front matter " * 400
+    text = toc + f"\nPART ONE--At Home\nCHAPTER 1. The Inn\n{body}\nPART TWO--At Sea\nCHAPTER 2. The Ship\n{body}"
+    titles = [t for t, _ in extract._merge_small(extract._split_headings(text))]
+    assert titles == ["Opening", "CHAPTER 1. The Inn", "CHAPTER 2. The Ship"]  # parts too small, merged in
+
+
+def test_ordinary_words_after_letter_are_not_headings():
+    assert not extract.HEADING.search("letter was to this effect:--")
+    assert extract.HEADING.search("Part Twenty-One") and extract.HEADING.search("Chapter XII. The End")
+
+
+def test_arabic_chapter_headings():
+    body = "كلمة " * 400
+    text = f"الفصل الأول\n{body}\nالفصل الثاني\n{body}\nالفصل الثالث\n{body}"
+    assert len(extract._merge_small(extract._split_headings(text))) == 3
+
+
+def test_epub_follows_spine_order(tmp_path):
+    path = tmp_path / "b.epub"
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("META-INF/container.xml", '<container><rootfile full-path="OEBPS/c.opf"/></container>')
+        z.writestr("OEBPS/c.opf", '<package><manifest><item id="a" href="a.xhtml"/><item id="b" href="b.xhtml"/>'
+                                  '</manifest><spine><itemref idref="b"/><itemref idref="a"/></spine></package>')
+        z.writestr("OEBPS/a.xhtml", "<html><body><h1>Second</h1><p>" + "alpha " * 400 + "</p></body></html>")
+        z.writestr("OEBPS/b.xhtml", "<html><body><h1>First</h1><p>" + "beta " * 400 + "</p></body></html>")
+    assert [t for t, _ in extract.read_chapters(path)] == ["First", "Second"]
+
+
+def test_epub_keeps_only_the_story(tmp_path):
+    pages = [("Copyright", "rights " * 400), ("Chapter One", "alpha " * 400), ("", "untitled " * 400),
+             ("Chapter Two", "beta " * 400), ("Epilogue", "gamma " * 400),
+             ("Reading Group Guide", "questions " * 400), ("", "excerpt " * 400)]
+    path = tmp_path / "b.epub"
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("META-INF/container.xml", '<container><rootfile full-path="c.opf"/></container>')
+        items = "".join(f'<item id="p{i}" href="p{i}.xhtml"/>' for i in range(len(pages)))
+        spine = "".join(f'<itemref idref="p{i}"/>' for i in range(len(pages)))
+        z.writestr("c.opf", f"<package><manifest>{items}</manifest><spine>{spine}</spine></package>")
+        for i, (title, body) in enumerate(pages):
+            z.writestr(f"p{i}.xhtml", f"<html><body>{f'<h1>{title}</h1>' if title else ''}<p>{body}</p></body></html>")
+    assert [t for t, _ in extract.read_chapters(path)] == ["Chapter One", "Untitled part 3", "Chapter Two", "Epilogue"]
+
+
+def test_epub_chapters_start_at_toc_anchors_inside_files(tmp_path):
+    # files split by page count: chapter 2 starts mid-file; headings are images; notes are dropped
+    path = tmp_path / "b.epub"
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("META-INF/container.xml", '<container><rootfile full-path="c.opf"/></container>')
+        z.writestr("c.opf", '<package><manifest><item id="a" href="a.html"/><item id="b" href="b.html"/>'
+                            '<item id="ncx" href="toc.ncx"/></manifest><spine toc="ncx"><itemref idref="a"/>'
+                            '<itemref idref="b"/></spine></package>')
+        z.writestr("toc.ncx", "<ncx><navMap>"
+                   '<navPoint><navLabel><text>1. Start</text></navLabel><content src="a.html"/></navPoint>'
+                   '<navPoint><navLabel><text>2. Middle</text></navLabel><content src="a.html#p9"/></navPoint>'
+                   '<navPoint><navLabel><text>Notes</text></navLabel><content src="b.html#n1"/></navPoint>'
+                   "</navMap></ncx>")
+        z.writestr("a.html", '<html><body><h1><img src="x.svg"/></h1><p>' + "one " * 400 +
+                   '</p><p id="p9">' + "two " * 400 + "</p></body></html>")
+        z.writestr("b.html", "<html><body><p>" + "more " * 400 + '</p><p id="n1">' + "note " * 400 + "</p></body></html>")
+    chapters = extract.read_chapters(path)
+    assert [t for t, _ in chapters] == ["1. Start", "2. Middle"]
+    assert "two" not in chapters[0][1] and "more" in chapters[1][1] and "note" not in chapters[1][1]
+
+
+def test_language_detection():
+    assert extract.detect_language(EASY) == "en"
+    assert extract.detect_language(EASY_AR) == "ar"
+
+
+# ---- English ----
+
+def test_easy_english_measures_below_hard():
+    easy, hard = (score.raw_measures(english.sentences([("", t)])) for t in (EASY, HARD))
+    assert easy["n95"] < hard["n95"]
+    assert easy["sentence_len"] < hard["sentence_len"]
+    assert easy["depth"] < hard["depth"]
+
+
+def test_names_do_not_count_as_rare_words():
+    plain = "John walked to the shop and bought some bread for his mother. " * 30
+    names = "Zarathustrian Quillfeather walked to the shop and bought some bread for his mother. " * 30
+    a, b = (score.raw_measures(english.sentences([("", t)])) for t in (plain, names))
+    assert a["n95"] == b["n95"]
+
+
+# ---- Arabic ----
+
+def test_arabic_counts_clitics_vowels_and_skips_names():
+    sents = arabic.sentences([("", "وبالكتاب تعلم الولد في القاهرة. كَتَبَ الوَلَدُ الدَّرْسَ.")])
+    first, second = sents
+    assert first["clitics"] >= 3          # و + ب + ال on وبالكتاب, ال on الولد
+    assert "قاهرة" not in first["lemmas"]  # a place name is not vocabulary
+    assert second["voweled"] == 3 and second["ambig"] == 0
+
+
+def test_function_words_are_never_ambiguous():
+    (s,) = arabic.sentences([("", "إلى في على من")])
+    assert s["ambig"] == 0
+
+
+def test_easy_arabic_measures_below_hard():
+    easy, hard = (score.raw_measures(arabic.sentences([("", t)])) for t in (EASY_AR, HARD_AR))
+    assert easy["n95"] < hard["n95"]
+    assert easy["sentence_len"] < hard["sentence_len"]
+
+
+# ---- predictability ----
+
+@pytest.mark.parametrize("lang,easy,hard", [("en", EASY[:400], HARD[:400]), ("ar", EASY_AR[:300], HARD_AR[:300])])
+def test_hard_text_is_less_predictable(lang, easy, hard):
+    assert predict.bits_per_word(easy, lang) < predict.bits_per_word(hard, lang)
+
+
+# ---- scoring ----
+
+def test_mtld_rises_with_variety():
+    assert score.mtld(["a", "b"] * 200) < score.mtld([f"w{i}" for i in range(400)])
+
+
+def test_reversed_anchor_means_falling_value_is_harder():
+    anchors = {"overlap": [0.6, 0.2]}
+    assert score.scale(0.6, "overlap", anchors) == 0 and score.scale(0.2, "overlap", anchors) == 100
+
+
+def test_missing_dimensions_are_left_out_of_the_mean():
+    assert score.combine({"vocabulary": 80}, "en") == 80
+
+
+def test_too_little_text_is_refused():
+    with pytest.raises(ValueError):
+        score.score_book(english.sentences([("", "Too short.")]), "en")
+
+
+def test_book_score_lists_chapters():
+    chapters = [("One", EASY * 2), ("Two", HARD * 3)]  # each over MIN_SECTION_WORDS, so not merged
+    result = score.score_book(english.sentences(chapters), "en", ["One", "Two"])
+    titles = [s["title"] for s in result["sections"]]
+    assert titles == ["One", "Two"] and result["sections"][0]["score"] < result["sections"][1]["score"]
+
+
+def test_rescore_from_saved_measures_matches_full_scoring(monkeypatch):
+    full = score.score_book(english.sentences([("One", EASY * 2), ("Two", HARD * 3)]), "en", ["One", "Two"])
+    again = score.rescore(full, "en")
+    assert again["score"] == full["score"] and [s["score"] for s in again["sections"]] == \
+        [s["score"] for s in full["sections"]]
+    heavier_syntax = {**TEST_CONFIG, "weights": {**TEST_CONFIG["weights"], "syntax": 3.0}}
+    monkeypatch.setattr(score, "config", lambda lang: heavier_syntax)
+    assert score.rescore(full, "en")["score"] != full["score"]  # a new calibration changes the score
+
+
+# ---- reader model ----
+
+def _book(score_, n98=5000, dims=None, lang="en"):
+    coverage = {str(n): min(1.0, 0.8 + 0.18 * math.log(n / 1000) / math.log(n98 / 1000)) for n in score.COVERAGE_SIZES}
+    return {"lang": lang, "score": score_, "raw": {"n98": n98}, "coverage": coverage,
+            "dims": dims or {"vocabulary": score_, "syntax": score_}}
+
+
+def test_level_from_one_rating():
+    library = {"b": _book(60)}
+    assert reader.level("en", {"b": {"rating": 50, "date": "2026-01-01"}}, library) == 60
+    assert reader.level("en", {"b": {"rating": 70, "date": "2026-01-01"}}, library) == 40  # felt hard -> lower
+    assert reader.level("ar", {"b": {"rating": 50, "date": "2026-01-01"}}, library) is None
+
+
+def test_newer_ratings_count_more():
+    library = {"a": _book(40), "b": _book(60)}
+    ratings = {"a": {"rating": 50, "date": "2026-01-01"}, "b": {"rating": 50, "date": "2026-06-01"}}
+    assert 50 < reader.level("en", ratings, library) < 60
+
+
+def test_vocabulary_test_gives_a_level_before_any_rating():
+    tests = {"en": {"size": 20000, "date": "2026-01-01"}}
+    lvl = reader.level("en", {}, {}, tests)
+    assert lvl is not None and 0 <= lvl <= 100
+    assert reader.level("en", {}, {}, {"en": {"size": 40000, "date": "2026-01-01"}}) > lvl
+
+
+def test_feel_and_verdict_from_simple_model():
+    library = {"b": _book(50)}
+    ratings = {"b": {"rating": 50, "date": "2026-01-01"}}
+    feel, _ = reader.predicted_feel(_book(60), ratings, library)
+    assert feel == 60 and reader.verdict(feel).startswith("slightly harder")
+    assert reader.verdict(50) == "comfortable" and reader.verdict(70) == "too hard for now"
+    assert reader.verdict(30) == "too easy"
+    far, _ = reader.predicted_feel(_book(95), {"b": {"rating": 90, "date": "2026-01-01"}}, {"b": _book(10)})
+    assert far == 100  # a feel is a 0-100 rating, never "117"
+
+
+def test_personal_model_learns_which_dimension_matters():
+    # this reader finds long sentences much harder than rare words
+    library, ratings = {}, {}
+    for i, (vocab, syntax) in enumerate([(20, 20), (80, 20), (20, 80), (80, 80), (50, 30),
+                                        (30, 60), (60, 60), (40, 40), (70, 30), (30, 70)]):
+        library[f"b{i}"] = _book((vocab + syntax) / 2, dims={"vocabulary": vocab, "syntax": syntax})
+        ratings[f"b{i}"] = {"rating": 20 + 0.2 * vocab + 0.6 * syntax, "date": f"2026-01-{i + 10}"}
+    c, beta = reader._personal_weights("en", reader._rated("en", ratings, library))
+    assert beta["syntax"] > beta["vocabulary"]
+    feel_syntax, src = reader.predicted_feel(_book(50, dims={"vocabulary": 20, "syntax": 80}), ratings, library)
+    feel_vocab, _ = reader.predicted_feel(_book(50, dims={"vocabulary": 80, "syntax": 20}), ratings, library)
+    assert feel_syntax > feel_vocab and src.startswith("personal")
+
+
+def test_coverage_and_its_inverse_agree():
+    book = _book(50, n98=8000)
+    known = reader._known_for_coverage(book, 0.95)
+    assert reader.coverage_at(book, known) == pytest.approx(0.95, abs=1e-6)
+
+
+def test_vocab_size_rises_when_hard_books_feel_easy():
+    library = {"b": _book(60, n98=8000)}
+    easy = reader.vocab_size("en", {"b": {"rating": 20, "date": "2026-01-01"}}, library)
+    hard = reader.vocab_size("en", {"b": {"rating": 90, "date": "2026-01-01"}}, library)
+    assert easy > hard
+
+
+# ---- vocabulary test ----
+
+def test_vocab_test_scoring_corrects_for_guessing():
+    items = [(f"w{b}{i}", b) for b in range(len(vocabtest.BANDS)) for i in range(4)] + [(f"x{i}", None) for i in range(10)]
+    real_only = vocabtest.estimate(items, [b is not None for _, b in items])
+    assert real_only == vocabtest.BANDS[-1][1]
+    first_three = vocabtest.estimate(items, [b is not None and b < 3 for _, b in items])
+    assert first_three == 4000
+    # same "yes" answers on real words (3 bands + half of band 4), but one also says yes to made-up words
+    honest_answers = [b is not None and (b < 3 or (b == 3 and w[-1] in "01")) for w, b in items]
+    honest = vocabtest.estimate(items, honest_answers)
+    guesser = vocabtest.estimate(items, [a or (b is None and w < "x5") for a, (w, b) in zip(honest_answers, items)])
+    assert honest == 6000 and guesser < honest
+
+
+# ---- command line, end to end ----
+
+def test_cli_flow(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(cli, "DATA", tmp_path)
+    monkeypatch.setattr(cli, "LIBRARY", tmp_path / "library.json")
+    monkeypatch.setattr(cli, "RATINGS", tmp_path / "ratings.json")
+    monkeypatch.setattr(cli, "TESTS", tmp_path / "tests.json")
+    easy, hard = tmp_path / "easy.txt", tmp_path / "hard.txt"
+    easy.write_text(EASY)
+    hard.write_text(HARD + EASY)
+    cli.main(["finished", str(easy), "50"])
+    cli.main(["check", str(hard)])
+    out = capsys.readouterr().out
+    assert "Your English level is now" in out and "Verdict:" in out
+    assert json.loads((tmp_path / "ratings.json").read_text())[str(easy.resolve())]["rating"] == 50
+    with pytest.raises(SystemExit):
+        cli.main(["finished", str(easy), "150"])
+
+
+# ---- calibration ----
+
+def test_calibration_keeps_research_direction_when_corpus_disagrees():
+    from booklevel import calibrate
+    # in this made-up corpus, more surprise (bits) goes with *easier* texts, as in BAREC
+    rows = [({"bits": 12 - i * 0.05, "sentence_len": 5 + i * 0.1}, float(i)) for i in range(100)]
+    anchors = calibrate._anchors("ar", rows)
+    lo, hi = anchors["bits"]
+    assert lo < hi                                   # still: more surprise = harder
+    assert "bits" in anchors["_conflicts"] and "sentence_len" not in anchors["_conflicts"]

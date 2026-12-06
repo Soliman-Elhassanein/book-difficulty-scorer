@@ -9,6 +9,8 @@ Step 1 research for the book-level scorer. This file merges seven worker reports
 | GitHub | [github-glm.md](raw/github-glm.md) | [github-google.md](raw/github-google.md) |
 | General web | — | [web-google.md](raw/web-google.md) |
 
+A second round (December 2026) looked only at the Arabic problems found while calibrating: [arabic-data-agy.md](raw/arabic-data-agy.md) (labelled Arabic data), [arabic-vocab-glm.md](raw/arabic-vocab-glm.md) (vocabulary resources) and [arabic-methods-glm.md](raw/arabic-methods-glm.md) (sentence splitting, tashkeel, register, language models). What came of it is in [../calibration.md](../calibration.md).
+
 ## The short answer
 
 All seven reports agree on one point: **score several dimensions on their own, then combine them.** A single number hides why a book is hard. Two books with the same score can be hard for different reasons: one for rare words, one for long tangled sentences, one because it is unvoweled Arabic with dialect dialogue ([Collins-Thompson 2014](https://doi.org/10.1075/itl.165.2.01col); [Vajjala 2022](https://aclanthology.org/2022.lrec-1.574/)). Coh-Metrix, ETS TextEvaluator and the Arabic SAMER and BAREC projects all moved from one formula to sets of features for this reason ([Graesser et al. 2011](https://doi.org/10.3102/0013189X11413260); [Sheehan et al. 2014](https://doi.org/10.1086/678294)).
@@ -235,7 +237,7 @@ There are three catches:
 
 ## What was built from this
 
-The tool in `book_difficulty/` implements dimensions 1, 2, 4–8 and 9 (dialect share), plus whole-book length and per-chapter scores. Weights are fitted on CLEAR (English) and BAREC (Arabic); see [../calibration.md](../calibration.md). Dimension 3 (word-level mental load) is left out: English norms exist, but there are no large Arabic ones, so it couldn't work the same way in both languages. Classical Arabic has no detector of its own; it shows up through vocabulary rarity, predictability and the "not MSA" share. Content maturity and layout stay out, as decided above.
+The tool in `book_difficulty/` implements dimensions 1, 2, 4–8 and 9 (dialect share), plus whole-book length and per-chapter scores. Weights are fitted on CLEAR (English) and BAREC (Arabic), with every dimension at least 5% of the score, and Arabic vocabulary uses the SAMER lexicon's levels; see [../calibration.md](../calibration.md). Dimension 3 (word-level mental load) is left out: English norms exist, but there are no large Arabic ones, so it couldn't work the same way in both languages. Classical Arabic has no detector of its own; it shows up through vocabulary rarity, predictability and the "not MSA" share. Content maturity and layout stay out, as decided above.
 
 ## Known gaps
 

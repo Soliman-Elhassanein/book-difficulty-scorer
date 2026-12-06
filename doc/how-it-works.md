@@ -71,11 +71,14 @@ Both modules return one dict per sentence:
 
 | Key | Meaning |
 |---|---|
+| `samer` | the SAMER readability level (1–5) of each word's lemma, for the words the lexicon has |
 | `clitics` | number of attached prefixes and suffixes (و، ب، ال، pronouns…) |
 | `bplural` | number of broken plurals |
 | `ambig` | number of unvoweled content words with more than one reading (case endings ignored) |
 | `voweled` | number of words carrying short-vowel marks |
 | `dialect` | `True` / `False` from CAMeL's 26-dialect model, judged on 5-sentence windows, because single sentences were unreliable |
+
+The SAMER lexicon (Al Khalil, Habash & Jiang 2020) is 26,000 lemmas, each rated 1–5 by three language professionals. It downloads to `data/lexicons/` on first use. Its GitHub repo is MIT-licensed, but NYU's own page lists it as research-only, so it stays out of git.
 
 Arabic `depth` comes from Stanza's parser on a sample of 400 sentences, since parsing is slow; the other sentences keep `None`. Arabic text with few full stops is cut into pieces of at most 80 words.
 
@@ -95,7 +98,8 @@ It divides by words, not model tokens, because per token, long jargon looks easy
 
 | Measure | Meaning | Dimension |
 |---|---|---|
-| `n95` | frequency rank you'd need to know to cover 95% of the running words | vocabulary |
+| `n95` | frequency rank you'd need to know to cover 95% of the running words | vocabulary (English) |
+| `samer` | mean SAMER level of the words, Arabic | vocabulary (Arabic) |
 | `n98` | the same for 98% (used for your vocabulary estimate, not the score) | none |
 | `coverage` | share of words covered at 1k, 2k … 100k known words | none |
 | `mtld` | word variety | variety |
@@ -109,7 +113,7 @@ It divides by words, not model tokens, because per token, long jargon looks easy
 | `dialect` | share of non-MSA sentences, Arabic | register |
 | `words` | total words | length |
 
-`DIMENSIONS` lists which measures feed which dimension.
+`DIMENSIONS` lists which measures feed which dimension, and `LANG_DIMENSIONS` overrides it per language: Arabic vocabulary is `samer`, because wordfreq ranks barely track Arabic difficulty. Arabic `n95` is still worked out, for coverage and your vocabulary size.
 
 **Anchors:** each measure is mapped to 0–100 by two anchors in `weights.json`. When the low anchor is larger than the high one, the scale runs backwards: for example, *more* linking words means *easier*. `n95` and `words` are compared on a log scale.
 
@@ -147,8 +151,13 @@ The test shows 56 real words (8 from each frequency band, up to rank 64,000) mix
 
 Fits `weights.json` from CLEAR (English) and BAREC (Arabic). The method and results are in [calibration.md](calibration.md). Two design points:
 
-- **Directions come from the research.** Each measure's direction is fixed in `DIRECTION`; the data only decides the weights. Where a corpus disagrees with the research, the measure gets weight 0, and it's listed under `fit.against_research_direction` in `weights.json`.
+- **Directions come from the research.** Each measure's direction is fixed in `DIRECTION`; the data only decides the weights. Where a corpus disagrees with the research, the measure keeps its research direction, and it's listed under `fit.against_research_direction` in `weights.json`.
+- **Every dimension counts.** Each dimension gets at least `MIN_WEIGHT` (5%) of the book score, so the one number reflects every kind of difficulty. `_floored_weights` does this exactly, as a non-negative least squares fit.
 - **Measures are cached.** Measures for every passage are saved in `data/calibration/measures-<lang>-v<VERSION>.json`, so refitting is quick.
+
+### `benchmark.py`
+
+Checks the Arabic score against five labelled sets that are independent of the fit, and compares two calibrations on the same measured texts: `uv run python -m book_difficulty.benchmark --compare OLD_WEIGHTS.json`. The sets and results are in [calibration.md](calibration.md#arabic-benchmark).
 
 ### `cli.py`
 
@@ -156,7 +165,7 @@ This is the `books` command. `analyze(path, library)` is the only entry point th
 
 | Saved entry | Action |
 |---|---|
-| Same file and same `score.VERSION` (`stamp`), same calibration | reuse as is |
+| Same file and same `score.VERSION` for its language (`stamp`), same calibration | reuse as is |
 | Same `stamp`, calibration changed | `score.rescore` from saved measures (instant) |
 | Anything else | full analysis |
 
@@ -190,7 +199,7 @@ sections     [{title, words, raw, score}]
 1. Compute it per sentence in `english.py` / `arabic.py`, or directly in `score.raw_measures`.
 2. Add it to a dimension in `score.DIMENSIONS`.
 3. Give it a research direction in `calibrate.DIRECTION` and add it to `calibrate.RATE_MEASURES`.
-4. Bump `score.VERSION`, so cached measures and saved books are redone.
+4. Bump that language's `score.VERSION`, so its cached measures and saved books are redone.
 5. Run `uv run python -m book_difficulty.calibrate`.
 
 **Different "stretch" bands:** edit `reader.BANDS`.
@@ -211,7 +220,7 @@ sections     [{title, words, raw, score}]
 - the scoring math and the fast rescore
 - the reader model, including the personal model
 - the vocabulary test scoring
-- the calibration's direction rule
+- the calibration's direction rule and the minimum weight
 - the command-line flow and reports
 
 The scoring tests use a small fixed calibration, so they don't depend on `weights.json`.

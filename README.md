@@ -10,17 +10,17 @@ For example, for a reader who rated *The Trial* 50 ("just right"):
 $ uv run books check "books/The Picture of Dorian Gray - Oscar Wilde.txt"
 
 The Picture of Dorian Gray - Oscar Wilde — English, 76,712 words
-  Book difficulty: 43/100    Your level (English): 37
-  Verdict: SLIGHTLY HARDER: A GOOD STRETCH; should feel about 57/100 (1 rating)
+  Book difficulty: 42/100    Your level (English): 37
+  Verdict: COMFORTABLE; should feel about 54/100 (1 rating)
   Words you likely know: 96.0%  (98%+ is comfortable; you know roughly 14,192 words)
   Needs about 11,158 known words to cover 95% of it, 26,990 for 98%
   Vocabulary     █████░░░░░   51
   Syntax         █░░░░░░░░░   15
-  Variety        ████░░░░░░   40  (shown, not counted)
-  Cohesion       ██████░░░░   65
+  Variety        ████░░░░░░   40
+  Cohesion       ████████░░   77
   Predictability ██████░░░░   63  ← biggest factor: dense or unusual phrasing
   Length         ████████░░   76
-  Hardest part: CHAPTER XI. (67/100); easiest: CHAPTER XX. (28)
+  Hardest part: CHAPTER XI. (65/100); easiest: CHAPTER XX. (26)
 ```
 
 ## What it does
@@ -32,7 +32,8 @@ The Picture of Dorian Gray - Oscar Wilde — English, 76,712 words
 - **Learns your level** from books you rate. After 8 ratings in a language, it also learns which kinds of difficulty matter most to *you*.
 - **Points out the hardest and easiest chapter** of each book.
 - **Reads `.epub`, `.mobi` / `.azw3` (DRM-free Kindle files), `.txt` and `.pdf`.** It skips the table of contents, notes, index, acknowledgments and similar extras.
-- **Fitted on real data:** the weights come from 4,724 English passages (CLEAR) and 1,922 Arabic documents (BAREC) with known difficulty.
+- **Every dimension counts.** Each one carries at least 5% of the book score, so the one number reflects every kind of difficulty.
+- **Fitted on real data:** the weights come from 4,724 English passages (CLEAR) and 1,922 Arabic documents (BAREC) with known difficulty, and the Arabic score is checked on a five-set benchmark of school books, learner texts and whole books.
 
 ## Install
 
@@ -89,7 +90,7 @@ Each book gets a 0–100 score on each dimension, where higher means harder. The
 
 | Dimension | What it measures | Language |
 |---|---|---|
-| Vocabulary | How many of the most common words you'd need to know to cover 95% of the text (base forms, names removed) | both |
+| Vocabulary | English: how many of the most common words you'd need to know to cover 95% of the text (base forms, names removed). Arabic: the mean SAMER readability level (1–5, rated by people) of the words | both |
 | Syntax | Words per sentence and parse-tree depth, meaning how deeply clauses nest | both |
 | Variety | MTLD, a measure of word variety that doesn't depend on text length | both |
 | Cohesion | How often neighbouring sentences share content words, and how many linking words ("because", "therefore") there are | both |
@@ -103,10 +104,12 @@ Each book gets a 0–100 score on each dimension, where higher means harder. The
 
 | Language | Weights | Accuracy on held-out data |
 |---|---|---|
-| English | syntax 0.41, predictability 0.32, vocabulary 0.18, cohesion 0.10 | r = 0.61. This matches the best classic research formula and beats Flesch–Kincaid (0.52). |
-| Arabic | syntax 0.70, vocabulary 0.14, register 0.08, cohesion 0.08 | r = 0.66 |
+| English | syntax 0.42, predictability 0.29, vocabulary 0.19, variety 0.05, cohesion 0.05 | r = 0.60. Beats every classic formula but one (CAREC, 0.61), and Flesch–Kincaid (0.52). |
+| Arabic | syntax 0.43, vocabulary 0.27, and 0.05 each for variety, cohesion, predictability, morphology, tashkeel and register | r = 0.71 |
 
-A dimension that gets no weight is still shown, marked "shown, not counted".
+Every dimension carries at least 0.05. Length adds a fixed 0.05 in both languages.
+
+**Arabic benchmark** (Spearman ρ between book score and label, before → now): school textbooks by grade 0.73 → 0.75, Saudi school passages 0.63 → 0.75, whole Hindawi books 0.59 → 0.73, adult-learner texts (CEFR) 0.33 → 0.39. Details and the one set that still runs backwards are in [doc/calibration.md](doc/calibration.md#arabic-benchmark).
 
 - **Research:** why each dimension is there is in [doc/research/difficulty-dimensions.md](doc/research/difficulty-dimensions.md).
 - **Fitting:** how the weights were fitted is in [doc/calibration.md](doc/calibration.md).
@@ -139,7 +142,7 @@ For tables ranked against *your* level, run `uv run books report`. It writes `re
 |---|---|
 | [doc/example-scores.md](doc/example-scores.md) | Example scores for 101 public-domain books |
 | [doc/how-it-works.md](doc/how-it-works.md) | How the code works: the pipeline, each module, the data files, and how to extend it |
-| [doc/calibration.md](doc/calibration.md) | How the weights were fitted, accuracy, and where the Arabic data misleads |
+| [doc/calibration.md](doc/calibration.md) | How the weights were fitted, accuracy, the Arabic benchmark, and where the Arabic data misleads |
 | [doc/research/difficulty-dimensions.md](doc/research/difficulty-dimensions.md) | Research on what makes text hard, with references |
 | [doc/research/raw/](doc/research/raw/) | The seven source reports behind that research |
 
@@ -157,6 +160,7 @@ book_difficulty/   the package
   reader.py        your level, personal model, verdicts
   vocabtest.py     the yes/no vocabulary test
   calibrate.py     fitting weights on CLEAR and BAREC
+  benchmark.py     checking the Arabic score on five labelled sets
   weights.json     the fitted anchors and weights
 tests/             pytest suite
 doc/               documentation and research
@@ -167,9 +171,10 @@ results/           your tables from `books report` (not in git)
 ## Development
 
 ```sh
-uv run pytest                                  # 35 tests
+uv run pytest                                  # 37 tests
 uvx ruff check book_difficulty tests           # lint
 uv run python -m book_difficulty.calibrate     # refit weights; downloads CLEAR and BAREC to data/calibration/
+uv run python -m book_difficulty.benchmark     # Arabic benchmark; downloads its sets to data/benchmark/ (~700 MB)
 ```
 
 After a recalibration, your library rescores in seconds, because each book's raw measures are saved.
@@ -179,7 +184,8 @@ After a recalibration, your library rescores in seconds, because each book's raw
 - **Scores sort books into bands; small gaps don't mean much.** Two books a few points apart may feel the same.
 - **The scales come from school texts for native readers.** That's CLEAR for English and BAREC for Arabic. The personal model is what adapts the weights to you.
 - **English and Arabic scores are on different scales**, so the tool keeps a separate level for each.
-- **Arabic predictability and tashkeel are shown but not counted.** The Arabic training data ties them to genre: its voweled texts are mostly the Quran and classical poetry. For ornate prose, high bars on these mean the book is harder than its score says.
+- **Arabic predictability and tashkeel only carry the minimum weight (0.05).** The Arabic training data runs them backwards, because its vowel marks follow the source, not the level. For ornate prose, high bars on these mean the book is harder than its score says.
+- **The Arabic weights are fitted on native-speaker schooling.** On texts leveled for adult learners the score is still weak (ρ 0.39), because learners find words harder and long sentences relatively less so. Rate your books: after 8 ratings the personal model adapts the weights to you.
 - **PDFs need a text layer, and Arabic PDFs often extract badly.** Prefer EPUB or TXT.
 - **Kindle files must be DRM-free.** Books bought from the Kindle store usually aren't.
 

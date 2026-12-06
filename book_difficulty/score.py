@@ -11,7 +11,7 @@ import statistics
 from functools import cache
 from pathlib import Path
 
-VERSION = 5  # bump when scoring changes, so saved scores are redone
+VERSION = {"en": 5, "ar": 6}  # per language; bump when its scoring changes, so saved scores are redone
 WEIGHTS_FILE = Path(__file__).with_name("weights.json")
 COVERAGE_SIZES = [1000, 2000, 3000, 5000, 8000, 12000, 20000, 30000, 50000, 100000]
 PART_WORDS = 3000         # fixed-size parts when a book has no chapter headings
@@ -21,7 +21,7 @@ LOG_MEASURES = {"n95", "words"}
 
 # dimension -> the measures averaged into it
 DIMENSIONS = {
-    "vocabulary": ["n95"],                   # words you must know to cover 95% of the text
+    "vocabulary": ["n95"],                   # words you must know to cover 95% of the text (English)
     "variety": ["mtld"],                     # length-stable word variety
     "syntax": ["sentence_len", "depth"],     # words per sentence, parse-tree depth
     "cohesion": ["overlap", "conn"],         # sentences sharing content words; linking words
@@ -31,6 +31,14 @@ DIMENSIONS = {
     "register": ["dialect"],                 # Arabic: share of text not in MSA
     "length": ["words"],
 }
+# Arabic vocabulary is the mean SAMER readability level (1-5, rated by people) of the words. wordfreq ranks
+# barely track Arabic difficulty (rho 0.07 on BAREC, 0.02 with school grade; SAMER 0.65 and 0.60), so
+# Arabic n95 is still worked out, for coverage and your vocabulary size, but no longer scores vocabulary.
+LANG_DIMENSIONS = {"ar": {**DIMENSIONS, "vocabulary": ["samer"]}}
+
+
+def dimension_measures(lang: str) -> dict:
+    return LANG_DIMENSIONS.get(lang, DIMENSIONS)
 
 
 @cache
@@ -89,6 +97,7 @@ def raw_measures(sents: list[dict]) -> dict:
         raw["ambig"] = sum(s["ambig"] for s in sents) / words
         raw["voweled"] = sum(s["voweled"] for s in sents) / words
         raw["dialect"] = _mean(float(s["dialect"]) for s in sents if s["dialect"] is not None)
+        raw["samer"] = _mean(level for s in sents for level in s["samer"])
     return raw
 
 
@@ -102,7 +111,7 @@ def scale(value: float, measure: str, anchors: dict) -> float:
 def dimensions(raw: dict, lang: str) -> dict:
     anchors = config(lang)["anchors"]
     dims = {}
-    for dim, measures in DIMENSIONS.items():
+    for dim, measures in dimension_measures(lang).items():
         parts = [scale(raw[m], m, anchors) for m in measures if raw.get(m) is not None and m in anchors]
         if parts:
             dims[dim] = statistics.fmean(parts)

@@ -48,9 +48,9 @@ def _save(path: Path, data: dict) -> None:
     tmp.replace(path)
 
 
-def _stamp(path: Path) -> str:
-    """Changes when the file or the scoring code changes."""
-    return f"v{score.VERSION}:{path.stat().st_size}:{path.stat().st_mtime_ns}"
+def _stamp(path: Path, lang: str) -> str:
+    """Changes when the file or this language's scoring code changes."""
+    return f"v{score.VERSION[lang]}:{path.stat().st_size}:{path.stat().st_mtime_ns}"
 
 
 def _calibration_id(lang: str) -> str:
@@ -60,9 +60,9 @@ def _calibration_id(lang: str) -> str:
 
 def analyze(path: Path, library: dict) -> dict:
     """Score a book, reusing the saved result if nothing changed."""
-    key, stamp = str(path.resolve()), _stamp(path)
+    key = str(path.resolve())
     saved = library.get(key, {})
-    if saved.get("stamp") == stamp:
+    if saved and saved.get("stamp") == _stamp(path, saved["lang"]):
         if saved.get("calibration") == _calibration_id(saved["lang"]):
             return saved
         if all("raw" in s for s in saved["sections"]):  # only the calibration changed: redo the math only
@@ -73,7 +73,7 @@ def analyze(path: Path, library: dict) -> dict:
     chapters = extract.read_chapters(path)
     lang = extract.detect_language(" ".join(t for _, t in chapters[:5]))
     result = pipeline.score_chapters(chapters, lang)
-    library[key] = {"path": key, "name": path.stem, "lang": lang, "stamp": stamp,
+    library[key] = {"path": key, "name": path.stem, "lang": lang, "stamp": _stamp(path, lang),
                     "calibration": _calibration_id(lang), **result}
     _save(LIBRARY, library)
     return library[key]
@@ -108,15 +108,14 @@ def _report(book: dict, ratings: dict, library: dict, tests: dict) -> None:
                   f"  (98%+ is comfortable; you know roughly {known:,.0f} words)")
     print(f"  Needs about {_words(book['raw']['n95'])} known words to cover 95% of it, {_words(book['raw']['n98'])} for 98%")
     weights = score.config(lang)["weights"]
-    ranked = [d for d in DIM_ORDER if d in book["dims"] and weights.get(d, 0) > 0]
+    ranked = [d for d in DIM_ORDER if d in book["dims"] and d in weights]
     # the dimension adding the most to the score: its weight times its value
     top = max(ranked, key=lambda d: weights[d] * book["dims"][d]) if ranked else None
     for d in DIM_ORDER:
         if d not in book["dims"]:
             continue
         note = f"  ← biggest factor: {DIM_NOTES[d]}" if d == top else ""
-        unweighted = "" if d == "length" or weights.get(d, 0) > 0 else "  (shown, not counted)"
-        print(f"  {d.capitalize():<15}{_bar(book['dims'][d])}  {book['dims'][d]:3.0f}{note}{unweighted}")
+        print(f"  {d.capitalize():<15}{_bar(book['dims'][d])}  {book['dims'][d]:3.0f}{note}")
     if lang == "ar":
         raw = book["raw"]
         print(f"  Voweled words: {100 * raw['voweled']:.0f}%    Dialect (non-MSA) text: "
@@ -215,11 +214,10 @@ def cmd_test(args) -> None:
 
 REPORT_NOTES = {
     "en": "Translations are scored as the English text, not the original.",
-    "ar": ("Predictability, tashkeel and morphology are shown but not counted: in the BAREC calibration data "
-           "they run against their research direction or add nothing (see doc/calibration.md). For ornate "
-           "prose, a high predictability or tashkeel bar means harder than the score says. Classical texts "
-           "have few full stops, which inflates sentence length, and the dialect detector has no Classical "
-           "Arabic class, so a small \"dialect\" share there is classical text."),
+    "ar": ("Vocabulary is the mean SAMER readability level of the words. Predictability and tashkeel keep only "
+           "the minimum weight, because the BAREC calibration data runs them backwards (see doc/calibration.md). "
+           "Classical texts have few full stops, which inflates sentence length, and the dialect detector has "
+           "no Classical Arabic class, so a small \"dialect\" share there is classical text."),
 }
 
 
@@ -238,8 +236,7 @@ def _report_table(lang: str, library: dict, ratings: dict, tests: dict, hide: se
         return None
     name, weights = LANG_NAMES[lang], score.config(lang)["weights"]
     lvl = reader.level(lang, ratings, library, tests)
-    counted = [d for d in DIM_ORDER if d != "length" and weights.get(d, 0) > 0 and any(d in b["dims"] for b in books)]
-    shown = [d for d in DIM_ORDER if d != "length" and d not in counted and any(d in b["dims"] for b in books)]
+    counted = [d for d in DIM_ORDER if d != "length" and d in weights and any(d in b["dims"] for b in books)]
     rated = [b for b in library.values() if b["lang"] == lang and b["path"] in ratings]
     lines = [f"# {name} book scores", ""]
     if lvl is None:
@@ -253,10 +250,10 @@ def _report_table(lang: str, library: dict, ratings: dict, tests: dict, hide: se
                   f"**Stretch books now (5–15 points above your level):** {', '.join(stretch) or 'none in this list'}.", ""]
     lines += ["Scores are 0–100, higher = harder. Book score weights: "
               + ", ".join(f"{d} {weights[d]:.2f}" for d in sorted(counted, key=lambda d: -weights[d]))
-              + f", length {score.LENGTH_WEIGHT:.2f}. Columns marked * are shown but not counted. "
+              + f", length {score.LENGTH_WEIGHT:.2f}. "
               "\"Should feel\" is the predicted rating for you (50 = just right). " + REPORT_NOTES[lang], ""]
     head = ["#", "Book", "Score", "Verdict for you", "Should feel"] + [d.capitalize() for d in counted] \
-        + [d.capitalize() + "*" for d in shown] + (["Voweled", "Dialect"] if lang == "ar" else []) + ["Words", "Hardest part"]
+        + (["Voweled", "Dialect"] if lang == "ar" else []) + ["Words", "Hardest part"]
     lines += ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
     for i, b in enumerate(books, 1):
         feel = reader.predicted_feel(b, ratings, library, tests)
@@ -269,7 +266,7 @@ def _report_table(lang: str, library: dict, ratings: dict, tests: dict, hide: se
             verdict = "–"
         hard = max(b["sections"], key=lambda s: s["score"]) if b["sections"] else None
         cells = [str(i), _title(b), f"{b['score']:.1f}", verdict, f"{feel[0]:.0f}" if feel else "–"]
-        cells += [f"{b['dims'][d]:.0f}" if d in b["dims"] else "–" for d in counted + shown]
+        cells += [f"{b['dims'][d]:.0f}" if d in b["dims"] else "–" for d in counted]
         if lang == "ar":
             dialect = b["raw"].get("dialect")
             cells += [f"{100 * b['raw']['voweled']:.0f}%", "–" if dialect is None else f"{100 * dialect:.0f}%"]

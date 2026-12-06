@@ -18,7 +18,8 @@ HARD_AR = ("إن الإشكاليات الإبستمولوجية المتعلق�
 TEST_CONFIG = {
     "anchors": {"n95": [3.6, 4.5], "words": [3.3, 5.4], "mtld": [40, 110], "sentence_len": [12, 35],
                 "depth": [3.5, 8], "overlap": [0.6, 0.2], "conn": [1, 5], "bits": [7, 11],
-                "clitics": [0.3, 0.8], "bplural": [0.02, 0.1], "ambig": [0.2, 0.6], "dialect": [0.0, 0.5]},
+                "clitics": [0.3, 0.8], "bplural": [0.02, 0.1], "ambig": [0.2, 0.6], "dialect": [0.0, 0.5],
+                "samer": [1.4, 2.6]},
     "weights": {"vocabulary": 0.4, "variety": 0.1, "syntax": 0.3, "cohesion": 0.1, "predictability": 0.1,
                 "morphology": 0.1, "tashkeel": 0.1, "register": 0.05},
 }
@@ -173,7 +174,15 @@ def test_function_words_are_never_ambiguous():
 def test_easy_arabic_measures_below_hard():
     easy, hard = (score.raw_measures(arabic.sentences([("", t)])) for t in (EASY_AR, HARD_AR))
     assert easy["n95"] < hard["n95"]
+    assert easy["samer"] < hard["samer"]  # SAMER readability level of the words, 1-5
     assert easy["sentence_len"] < hard["sentence_len"]
+
+
+def test_arabic_vocabulary_comes_from_samer_levels():
+    assert score.dimension_measures("ar")["vocabulary"] == ["samer"]
+    assert score.dimension_measures("en")["vocabulary"] == ["n95"]
+    dims = score.dimensions({"samer": 2.0, "n95": 99999, "words": 5000}, "ar")
+    assert dims["vocabulary"] == 50  # halfway between the SAMER anchors; n95 no longer counts for Arabic
 
 
 # ---- predictability ----
@@ -330,6 +339,18 @@ def test_calibration_keeps_research_direction_when_corpus_disagrees():
     lo, hi = anchors["bits"]
     assert lo < hi                                   # still: more surprise = harder
     assert "bits" in anchors["_conflicts"] and "sentence_len" not in anchors["_conflicts"]
+
+
+def test_every_dimension_keeps_a_minimum_weight():
+    import numpy as np
+
+    from book_difficulty import calibrate
+    rng = np.random.default_rng(0)
+    X = rng.normal(size=(300, 4))
+    y = X[:, 0] - 0.5 * X[:, 1]  # the last two dimensions predict nothing, the second runs backwards
+    w = calibrate._floored_weights(X, y)
+    assert w.sum() == pytest.approx(1) and (w >= calibrate.MIN_WEIGHT - 1e-6).all()
+    assert w[0] == max(w)
 
 
 def test_titles_drop_download_clutter():

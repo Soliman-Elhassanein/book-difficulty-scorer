@@ -29,11 +29,12 @@ BAREC_URL = "https://huggingface.co/datasets/CAMeL-Lab/BAREC-Corpus-v1.0/resolve
 # Direction of each measure, from the research (doc/research/difficulty-dimensions.md): +1 = harder as it
 # rises. The data only decides weights. Corpus quirks can flip a raw correlation: in BAREC the voweled
 # texts are the Quran and classical poetry, and children's songs surprise a news-trained language model,
-# so tashkeel ambiguity and surprise look "easier" there. A measure whose data contradicts its research
-# direction is still shown but ends up with no weight (the fit is non-negative).
+# so tashkeel ambiguity and surprise look "easier" there. Every measure is still scored in its research
+# direction, and every dimension keeps at least MIN_WEIGHT of the book score: the score has to reflect
+# all of them, and a corpus quirk is a reason to fix the data, not to drop a dimension.
 DIRECTION = {"mtld": 1, "sentence_len": 1, "depth": 1, "overlap": -1, "conn": -1, "bits": 1,
-             "clitics": 1, "bplural": 1, "ambig": 1, "dialect": 1}
-MIN_RHO = 0.05  # a measure must move with difficulty at least this much (Spearman) to be used
+             "clitics": 1, "bplural": 1, "ambig": 1, "dialect": 1, "samer": 1}
+MIN_WEIGHT = 0.05  # each dimension's smallest share of the book score (held-out cost: English r 0.606 -> 0.595)
 LOW_PCT, HIGH_PCT = 2, 98  # a measure's 2nd percentile maps to 0 (or 100 if reversed), 98th to the other end;
 # narrower (10/90) made most classic novels hit 100 on predictability, so books stopped being told apart
 # Vocabulary size and length depend on how long the text is, so passage percentiles don't transfer to
@@ -41,7 +42,8 @@ LOW_PCT, HIGH_PCT = 2, 98  # a measure's 2nd percentile maps to 0 (or 100 if rev
 # Arabic ones from BAREC documents joined into book-length texts per source (see _arabic_books).
 EN_BOOK_ANCHORS = {"n95": [math.log10(4000), math.log10(30000)], "words": [math.log10(2000), math.log10(250000)]}
 FIT_DIMS = ["vocabulary", "variety", "syntax", "cohesion", "predictability", "morphology", "tashkeel", "register"]
-RATE_MEASURES = ["mtld", "sentence_len", "depth", "overlap", "conn", "bits", "clitics", "bplural", "ambig", "dialect"]
+RATE_MEASURES = ["mtld", "sentence_len", "depth", "overlap", "conn", "bits", "clitics", "bplural", "ambig", "dialect",
+                 "samer"]
 
 
 def _download(url: str, name: str) -> Path:
@@ -74,7 +76,7 @@ def _items(lang: str) -> list[dict]:
 
 def _measure_all(lang: str, items: list[dict]) -> dict:
     """Raw measures per item, cached on disk."""
-    path = CACHE / f"measures-{lang}-v{score.VERSION}.json"
+    path = CACHE / f"measures-{lang}-v{score.VERSION[lang]}.json"
     CACHE.mkdir(parents=True, exist_ok=True)
     done = json.loads(path.read_text()) if path.exists() else {}
     todo = [it for it in items if it["id"] not in done]
@@ -115,7 +117,7 @@ def _anchors(lang: str, rows: list[tuple[dict, float]]) -> dict:
         rho = spearmanr(xs, [t for _, t in vals]).statistic
         anchors.setdefault("_direction", {})[m] = round(float(rho), 3)
         lo, hi = np.percentile(xs, [LOW_PCT, HIGH_PCT])
-        if hi == lo or abs(rho) < MIN_RHO:  # no clear direction: leave it out rather than add noise
+        if hi == lo:  # a constant can't be scored
             continue
         # orient so 100 = harder, following the research direction rather than this corpus
         anchors[m] = [float(lo), float(hi)] if DIRECTION[m] > 0 else [float(hi), float(lo)]
@@ -124,12 +126,12 @@ def _anchors(lang: str, rows: list[tuple[dict, float]]) -> dict:
     return anchors
 
 
-def _fit(rows: list[tuple[dict, float]], anchors: dict) -> dict:
-    """Non-negative weights for the dimensions that best predict the target (standardized)."""
+def _fit(lang: str, rows: list[tuple[dict, float]], anchors: dict) -> dict:
+    """Weights for the dimensions that best predict the target (standardized), each at least MIN_WEIGHT."""
     dims_rows = []
     for raw, t in rows:
         dims = {}
-        for dim, measures in score.DIMENSIONS.items():
+        for dim, measures in score.dimension_measures(lang).items():
             parts = [score.scale(raw[m], m, anchors) for m in measures if raw.get(m) is not None and m in anchors]
             if parts:
                 dims[dim] = statistics.fmean(parts)
@@ -138,17 +140,28 @@ def _fit(rows: list[tuple[dict, float]], anchors: dict) -> dict:
     X = np.array([[dr.get(d, 50.0) for d in names] for dr, _ in dims_rows])
     y = np.array([t for _, t in dims_rows])
     Xc, yc = X - X.mean(0), (y - y.mean()) / y.std()
-    w, _ = nnls(Xc, yc)
-    if w.sum() == 0:
-        w = np.ones(len(names))
-    return {n: round(float(v), 4) for n, v in zip(names, w / w.sum())}
+    return {n: round(float(v), 4) for n, v in zip(names, _floored_weights(Xc, yc))}
+
+
+def _floored_weights(X: np.ndarray, y: np.ndarray) -> np.ndarray:
+    """Least squares on X, with every weight at least MIN_WEIGHT of their sum; returns weights summing to 1.
+
+    Write each weight as u = z + a*sum(z) with z >= 0 and a = MIN_WEIGHT / (1 - k*MIN_WEIGHT): then every
+    u is at least MIN_WEIGHT of sum(u), and fitting z is a plain non-negative least squares on X(I + a).
+    """
+    k = X.shape[1]
+    a = MIN_WEIGHT / (1 - k * MIN_WEIGHT)
+    lift = np.eye(k) + a * np.ones((k, k))
+    z, _ = nnls(X @ lift, y)
+    u = lift @ (z if z.sum() > 0 else np.ones(k))
+    return u / u.sum()
 
 
 def _evaluate(lang: str, rows: list[tuple[dict, float]], cfg: dict) -> dict:
     preds, ys, per_dim = [], [], {}
     for raw, t in rows:
         dims = {}
-        for dim, measures in score.DIMENSIONS.items():
+        for dim, measures in score.dimension_measures(lang).items():
             parts = [score.scale(raw[m], m, cfg["anchors"]) for m in measures if raw.get(m) is not None and m in cfg["anchors"]]
             if parts:
                 dims[dim] = statistics.fmean(parts)
@@ -185,7 +198,7 @@ def calibrate(lang: str, limit: int | None = None) -> dict:
         logs = [math.log10(r["n95"]) for r in book_raw]
         anchors["n95"] = [float(np.percentile(logs, LOW_PCT)), float(np.percentile(logs, HIGH_PCT))]
         anchors["words"] = EN_BOOK_ANCHORS["words"]
-    weights = _fit(rows["train"], anchors)
+    weights = _fit(lang, rows["train"], anchors)
     cfg = {"anchors": anchors, "weights": weights}
     fit = {"train": _evaluate(lang, rows["train"], cfg), "test": _evaluate(lang, rows["test"], cfg),
            "direction_rho": direction, "against_research_direction": conflicts}

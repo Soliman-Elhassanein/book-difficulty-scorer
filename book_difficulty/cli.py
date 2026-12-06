@@ -23,7 +23,7 @@ DATA = ROOT / "data"
 LIBRARY, RATINGS, TESTS = DATA / "library.json", DATA / "ratings.json", DATA / "tests.json"
 LANG_NAMES = {"en": "English", "ar": "Arabic"}
 DIM_ORDER = ["vocabulary", "syntax", "variety", "cohesion", "predictability",
-             "morphology", "tashkeel", "register", "length"]
+             "morphology", "tashkeel", "register", "readability", "length"]
 DIM_NOTES = {
     "vocabulary": "rare words",
     "syntax": "long or nested sentences",
@@ -32,7 +32,8 @@ DIM_NOTES = {
     "predictability": "dense or unusual phrasing",
     "morphology": "packed word forms",
     "tashkeel": "unvoweled words with several readings",
-    "register": "dialect or non-MSA text",
+    "register": "dialect or classical text",
+    "readability": "sentence difficulty from the BAREC model",
     "length": "long book",
 }
 
@@ -214,10 +215,9 @@ def cmd_test(args) -> None:
 
 REPORT_NOTES = {
     "en": "Translations are scored as the English text, not the original.",
-    "ar": ("Vocabulary is the mean SAMER readability level of the words. Predictability and tashkeel keep only "
-           "the minimum weight, because the BAREC calibration data runs them backwards (see doc/calibration.md). "
-           "Classical texts have few full stops, which inflates sentence length, and the dialect detector has "
-           "no Classical Arabic class, so a small \"dialect\" share there is classical text."),
+    "ar": ("Vocabulary uses content-word SAMER levels and hard/unknown-word share. Sentences are split without "
+           "relying on punctuation (ARASEG), register combines dialect and Classical Arabic frequency contrast, "
+           "and readability uses CAMeL Lab's BAREC sentence model."),
 }
 
 

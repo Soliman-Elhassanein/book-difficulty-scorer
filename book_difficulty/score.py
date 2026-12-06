@@ -11,7 +11,7 @@ import statistics
 from functools import cache
 from pathlib import Path
 
-VERSION = {"en": 5, "ar": 7}  # per language; bump when its scoring changes, so saved scores are redone
+VERSION = {"en": 5, "ar": 8}  # per language; bump when its scoring changes, so saved scores are redone
 WEIGHTS_FILE = Path(__file__).with_name("weights.json")
 COVERAGE_SIZES = [1000, 2000, 3000, 5000, 8000, 12000, 20000, 30000, 50000, 100000]
 PART_WORDS = 3000         # fixed-size parts when a book has no chapter headings
@@ -31,10 +31,17 @@ DIMENSIONS = {
     "register": ["dialect"],                 # Arabic: share of text not in MSA
     "length": ["words"],
 }
-# Arabic vocabulary is the mean SAMER readability level (1-5, rated by people) of the words. wordfreq ranks
-# barely track Arabic difficulty (rho 0.07 on BAREC, 0.02 with school grade; SAMER 0.65 and 0.60), so
-# Arabic n95 is still worked out, for coverage and your vocabulary size, but no longer scores vocabulary.
-LANG_DIMENSIONS = {"ar": {**DIMENSIONS, "vocabulary": ["samer"]}}
+# Arabic vocabulary uses content-word SAMER levels + rare/OOV hard-word share; syntax adds 90th-percentile
+# sentence length; register takes max(dialect, classical); readability adds the BAREC sentence model.
+LANG_DIMENSIONS = {
+    "ar": {
+        **DIMENSIONS,
+        "vocabulary": ["samer", "samer_hard"],
+        "syntax": ["sentence_len", "sent_len_p90", "depth"],
+        "register": ["dialect", "classical"],
+        "readability": ["barec", "barec_p90"],
+    }
+}
 
 
 def dimension_measures(lang: str) -> dict:
@@ -71,12 +78,23 @@ def _mean(values) -> float | None:
     return statistics.fmean(values) if values else None
 
 
+def _pct(values, p: float) -> float | None:
+    vals = sorted(v for v in values if v is not None and not (isinstance(v, float) and math.isnan(v)))
+    return float(vals[int(p * (len(vals) - 1))]) if vals else None
+
+
 def raw_measures(sents: list[dict]) -> dict:
     ranks = sorted(r for s in sents for r in s["ranks"])
     if len(ranks) < 50:
         raise ValueError("too little text to score (a scanned PDF without a text layer?)")
     words = sum(s["n"] for s in sents)
+    is_ar = "clitics" in sents[0]
     pairs = [(a, b) for a, b in zip(sents, sents[1:]) if a["ch"] == b["ch"] and a["content"] and b["content"]]
+    if is_ar:
+        overlap = statistics.fmean(len(a["content"] & b["content"]) / len(a["content"] | b["content"])
+                                   for a, b in pairs) if pairs else None
+    else:
+        overlap = statistics.fmean(bool(a["content"] & b["content"]) for a, b in pairs) if pairs else None
     raw = {
         "words": words,
         # vocabulary size (most common words first) needed to know 95% / 98% of running words.
@@ -87,17 +105,24 @@ def raw_measures(sents: list[dict]) -> dict:
         "mtld": mtld([lem for s in sents for lem in s["lemmas"]]),
         "sentence_len": words / len(sents),
         "depth": _mean(s["depth"] for s in sents),
-        "overlap": statistics.fmean(bool(a["content"] & b["content"]) for a, b in pairs) if pairs else None,
+        "overlap": overlap,
         "conn": 100 * sum(s["conn"] for s in sents) / words,
         "bits": _mean(s.get("bits") for s in sents),
     }
-    if "clitics" in sents[0]:  # Arabic
+    if is_ar:
+        n_content = max(1, sum(s.get("n_content", s["n"]) for s in sents))
+        raw["sent_len_p90"] = _pct((s["n"] for s in sents), 0.9)
         raw["clitics"] = sum(s["clitics"] for s in sents) / words
         raw["bplural"] = sum(s["bplural"] for s in sents) / max(1, sum(len(s["lemmas"]) for s in sents))
-        raw["ambig"] = sum(s["ambig"] for s in sents) / words
+        raw["ambig"] = sum(s["ambig"] for s in sents) / n_content
         raw["voweled"] = sum(s["voweled"] for s in sents) / words
         raw["dialect"] = _mean(float(s["dialect"]) for s in sents if s["dialect"] is not None)
+        ca_n = sum(s.get("ca_n", 0) for s in sents)
+        raw["classical"] = sum(s.get("ca_sum", 0.0) for s in sents) / ca_n if ca_n else None
         raw["samer"] = _mean(level for s in sents for level in s["samer"])
+        raw["samer_hard"] = sum(s.get("samer_hard", 0) for s in sents) / n_content
+        raw["barec"] = _mean(s.get("barec") for s in sents)
+        raw["barec_p90"] = _pct((s.get("barec") for s in sents), 0.9)
     return raw
 
 
@@ -108,14 +133,18 @@ def scale(value: float, measure: str, anchors: dict) -> float:
     return max(0.0, min(100.0, 100 * (value - lo) / (hi - lo)))
 
 
-def dimensions(raw: dict, lang: str) -> dict:
-    anchors = config(lang)["anchors"]
+def dimensions_from_anchors(raw: dict, lang: str, anchors: dict, mapping: dict | None = None) -> dict:
     dims = {}
-    for dim, measures in dimension_measures(lang).items():
+    for dim, measures in (mapping or dimension_measures(lang)).items():
         parts = [scale(raw[m], m, anchors) for m in measures if raw.get(m) is not None and m in anchors]
         if parts:
-            dims[dim] = statistics.fmean(parts)
+            # Either spoken dialect or Classical Arabic raises register; averaging them would halve a pure text.
+            dims[dim] = max(parts) if dim == "register" and len(parts) > 1 else statistics.fmean(parts)
     return dims
+
+
+def dimensions(raw: dict, lang: str) -> dict:
+    return dimensions_from_anchors(raw, lang, config(lang)["anchors"])
 
 
 def combine(dims: dict, lang: str) -> float:

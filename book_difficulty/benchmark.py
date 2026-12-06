@@ -235,31 +235,42 @@ def _measure(item: dict):
 
 
 def measure(items: list[dict], workers: int) -> dict:
+    import torch
+    if workers > 2 and torch.cuda.is_available():
+        workers = 2
     path = DIR / f"measures-ar-v{score.VERSION['ar']}.json"
     done = json.loads(path.read_text()) if path.exists() else {}
     todo = [it for it in items if it["id"] not in done]
     if todo:
         print(f"measuring {len(todo)} texts with {workers} workers ...")
-        with mp.get_context("spawn").Pool(workers) as pool:
-            for i, (key, raw) in enumerate(pool.imap_unordered(_measure, todo), 1):
+        pool = mp.get_context("spawn").Pool(workers) if workers > 1 else None
+        try:
+            results = pool.imap_unordered(_measure, todo) if pool else map(_measure, todo)
+            for i, (key, raw) in enumerate(results, 1):
                 done[key] = raw
                 if i % 10 == 0 or i == len(todo):
                     print(f"  {i}/{len(todo)}")
                     path.write_text(json.dumps(done, ensure_ascii=False))
+        finally:
+            if pool:
+                pool.close()
+                pool.join()
     return done
 
 
-def book_score(raw: dict, cfg: dict, length: bool = True) -> float:
-    """The book score from raw measures under one calibration. A calibration without a SAMER anchor (from
-    before Arabic v6) scores vocabulary on n95, as it did then. length=False leaves the length dimension out,
-    for sets where the texts' lengths come from sampling, not from the books."""
+def book_score(raw: dict, cfg: dict, length: bool = True, neural: bool = True) -> float:
+    """The book score from raw measures under one calibration (handles v5-v8 calibrations).
+    length=False leaves length out (sampled texts); neural=False leaves the BAREC readability model out."""
     anchors = cfg["anchors"]
-    mapping = {**score.DIMENSIONS, "vocabulary": ["samer"] if "samer" in anchors else ["n95"]}
-    dims = {}
-    for dim, measures in mapping.items():
-        parts = [score.scale(raw[m], m, anchors) for m in measures if raw.get(m) is not None and m in anchors]
-        if parts:
-            dims[dim] = statistics.fmean(parts)
+    if "samer_hard" in anchors:
+        mapping = score.dimension_measures("ar")
+    elif "samer" in anchors:
+        mapping = {**score.DIMENSIONS, "vocabulary": ["samer"]}
+    else:
+        mapping = score.DIMENSIONS
+    dims = score.dimensions_from_anchors(raw, "ar", anchors, mapping)
+    if not neural:
+        dims.pop("readability", None)
     weights = {**cfg["weights"], "length": score.LENGTH_WEIGHT if length else 0}
     used = {k: w for k, w in weights.items() if k in dims and w > 0}
     return sum(dims[k] * w for k, w in used.items()) / sum(used.values())
@@ -305,10 +316,12 @@ def _rho(pred: list[float], truth: list[float], groups: list | None) -> float:
 
 def main() -> None:
     import csv
+
+    import torch
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--compare", type=Path, help="an older weights.json to score the same texts with")
     p.add_argument("--sets", nargs="+", choices=list(SETS), default=list(SETS))
-    p.add_argument("--workers", type=int, default=6)
+    p.add_argument("--workers", type=int, default=2 if torch.cuda.is_available() else 6)
     args = p.parse_args()
     items = {name: SETS[name]() for name in args.sets}
     pair_texts = _classical_pairs() if "classical" in items else []
@@ -319,6 +332,7 @@ def main() -> None:
     # baseline: sentence length alone, the core of the classic readability formulas
     models = {"sentence length only": lambda raw: raw["sentence_len"],
               **{f"model {c}": (lambda raw, cfg=cfg: book_score(raw, cfg)) for c, cfg in configs.items()},
+              "model now (no neural)": lambda raw: book_score(raw, configs["now"], neural=False),
               "model now, without length": lambda raw: book_score(raw, configs["now"], length=False)}
     names = list(models)
     summary = ["# Arabic benchmark: truth vs model", "",
@@ -347,8 +361,28 @@ def main() -> None:
             details.append(f"| {g} | {len(idx)} | " + " | ".join(
                 f"{statistics.fmean(preds[m][i] for i in idx):.1f}" for m in model_names) + " |")
         details.append("")
+        if name == "araeye":
+            details += ["By variety (AraEyebility mixes MSA and Classical books):", "",
+                        "| Variety | Texts | mean truth | " + " | ".join(f"{m}: mean / pairs / rho" for m in model_names) + " |",
+                        "|---|---|---|" + "---|" * len(model_names)]
+            for var in sorted({it["variety"] for it in scored}):
+                idx = [i for i, it in enumerate(scored) if it["variety"] == var]
+                vt = [truth[i] for i in idx]
+                cells = [f"{statistics.fmean(preds[m][i] for i in idx):.1f} / "
+                         f"{pair_accuracy([preds[m][i] for i in idx], vt):.0%} / "
+                         f"{_rho([preds[m][i] for i in idx], vt, None):+.2f}" for m in model_names]
+                details.append(f"| {var} | {len(idx)} | {statistics.fmean(vt):.2f} | " + " | ".join(cells) + " |")
+            details.append("")
         if groups:  # each science's ladder, book by book
-            details += ["Each science's ladder, book by book (scores should climb down each list):", "",
+            non_inv = {"mustalah", "fiqh hanbali", "balagha", "tafsir"}
+            ni_idx = [i for i, g in enumerate(groups) if g not in non_inv]
+            ni_truth = [truth[i] for i in ni_idx]
+            ni_groups = [groups[i] for i in ni_idx]
+            ni_parts = [f"{m}: {pair_accuracy([preds[m][i] for i in ni_idx], ni_truth, ni_groups):.0%} / "
+                        f"{_rho([preds[m][i] for i in ni_idx], ni_truth, ni_groups):+.2f}" for m in model_names]
+            details += [f"Non-inverted ladders (excluding mustalah, fiqh hanbali, balagha, tafsir; n={len(ni_idx)}): "
+                        + ", ".join(ni_parts) + ".", "",
+                        "Each science's ladder, book by book (scores should climb down each list):", "",
                         "| Science | Step | Book | " + " | ".join(model_names) + " |",
                         "|---|---|---|" + "---|" * len(model_names)]
             for i in sorted(range(len(scored)), key=lambda i: (groups[i], truth[i])):

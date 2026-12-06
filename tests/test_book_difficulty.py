@@ -17,11 +17,12 @@ HARD_AR = ("إن الإشكاليات الإبستمولوجية المتعلق�
 # a small, fixed calibration so these tests don't depend on the real weights.json
 TEST_CONFIG = {
     "anchors": {"n95": [3.6, 4.5], "words": [3.3, 5.4], "mtld": [40, 110], "sentence_len": [12, 35],
-                "depth": [3.5, 8], "overlap": [0.6, 0.2], "conn": [1, 5], "bits": [7, 11],
+                "sent_len_p90": [18, 45], "depth": [3.5, 8], "overlap": [0.6, 0.2], "conn": [1, 5], "bits": [7, 11],
                 "clitics": [0.3, 0.8], "bplural": [0.02, 0.1], "ambig": [0.2, 0.6], "dialect": [0.0, 0.5],
-                "samer": [1.4, 2.6]},
-    "weights": {"vocabulary": 0.4, "variety": 0.1, "syntax": 0.3, "cohesion": 0.1, "predictability": 0.1,
-                "morphology": 0.1, "tashkeel": 0.1, "register": 0.05},
+                "classical": [-0.5, 1.0], "samer": [1.4, 2.6], "samer_hard": [0.1, 0.4],
+                "barec": [8.0, 14.0], "barec_p90": [10.0, 16.0]},
+    "weights": {"vocabulary": 0.3, "variety": 0.05, "syntax": 0.25, "cohesion": 0.05, "predictability": 0.05,
+                "morphology": 0.05, "tashkeel": 0.05, "register": 0.05, "readability": 0.15},
 }
 
 
@@ -179,10 +180,69 @@ def test_easy_arabic_measures_below_hard():
 
 
 def test_arabic_vocabulary_comes_from_samer_levels():
-    assert score.dimension_measures("ar")["vocabulary"] == ["samer"]
+    assert score.dimension_measures("ar")["vocabulary"] == ["samer", "samer_hard"]
     assert score.dimension_measures("en")["vocabulary"] == ["n95"]
-    dims = score.dimensions({"samer": 2.0, "n95": 99999, "words": 5000}, "ar")
+    dims = score.dimensions({"samer": 2.0, "samer_hard": 0.25, "n95": 99999, "words": 5000}, "ar")
     assert dims["vocabulary"] == 50  # halfway between the SAMER anchors; n95 no longer counts for Arabic
+
+
+def test_araseg_handles_diacritics_without_stripping_output():
+    from book_difficulty import segment
+    voweled = "ذَهَبَ الوَلَدُ إِلَى البَيْتِ. أَكَلَ الوَلَدُ الخُبْزَ."
+    bare = arabic.dediac(voweled)
+    seg_v, seg_b = segment.split(voweled), segment.split(bare)
+    assert [len(s) for s in seg_v] == [len(s) for s in seg_b]
+    assert any(arabic.HARAKAT.search(w) for s in seg_v for w in s)
+
+
+def test_arabic_keeps_backoff_words_and_lm_punctuation(monkeypatch):
+    monkeypatch.setattr(arabic, "ca_msa_llr", lambda: {"الولد": -0.2})
+    monkeypatch.setattr(arabic, "_add_dialect", lambda sents: None)
+    monkeypatch.setattr(arabic, "_add_depth", lambda sents: None)
+    monkeypatch.setattr(arabic, "_add_readability", lambda sents: None)
+    monkeypatch.setattr(arabic, "_bert_disambiguator", lambda: None)
+    sents = arabic.sentences([("", "ذهب الولد، إلى زبرجدقحط.")])
+    assert any("زبرجدقحط" in s["lemmas"] for s in sents)
+    assert "،" in sents[0]["text"]
+
+
+def test_register_takes_max_of_dialect_and_classical():
+    dims = score.dimensions({"dialect": 0.0, "classical": 1.0}, "ar")
+    assert dims["register"] == 100.0
+
+
+def test_arabic_overlap_uses_jaccard():
+    sents = [
+        {"ch": 0, "n": 4, "ranks": [1, 2, 3, 4], "lemmas": ["a", "b", "c", "d"], "depth": 3,
+         "content": {"a", "b"}, "conn": 0, "clitics": 0, "bplural": 0, "ambig": 0, "voweled": 0,
+         "dialect": False, "samer": [1.0], "samer_hard": 0},
+        {"ch": 0, "n": 4, "ranks": [1, 2, 3, 4], "lemmas": ["a", "e", "f", "g"], "depth": 3,
+         "content": {"a", "e", "f"}, "conn": 0, "clitics": 0, "bplural": 0, "ambig": 0, "voweled": 0,
+         "dialect": False, "samer": [1.0], "samer_hard": 0},
+    ] * 10
+    raw = score.raw_measures(sents)
+    assert raw["overlap"] < 0.5  # binary bool(a & b) would be 1.0
+
+
+def test_benchmark_scores_both_v7_and_v8_configs():
+    from book_difficulty import benchmark
+    raw_v8 = {
+        "samer": 2.0, "samer_hard": 0.25, "mtld": 75, "sentence_len": 23.5, "sent_len_p90": 31.5,
+        "depth": 5.75, "overlap": 0.4, "conn": 3, "bits": 9, "clitics": 0.55, "bplural": 0.06,
+        "ambig": 0.4, "dialect": 0.0, "classical": 1.0, "barec": 11.0, "barec_p90": 13.0, "words": 10000,
+    }
+    v7_cfg = {
+        "anchors": {k: v for k, v in TEST_CONFIG["anchors"].items()
+                    if k not in ("samer_hard", "sent_len_p90", "classical", "barec", "barec_p90")},
+        "weights": {k: v for k, v in TEST_CONFIG["weights"].items() if k != "readability"},
+    }
+    assert 0 <= benchmark.book_score(raw_v8, v7_cfg) <= 100
+    assert benchmark.book_score(raw_v8, TEST_CONFIG, neural=True) != benchmark.book_score(
+        {**raw_v8, "barec": 14.0, "barec_p90": 16.0}, TEST_CONFIG, neural=True
+    )
+    assert benchmark.book_score(raw_v8, TEST_CONFIG, neural=False) == benchmark.book_score(
+        {**raw_v8, "barec": 14.0, "barec_p90": 16.0}, TEST_CONFIG, neural=False
+    )
 
 
 # ---- predictability ----

@@ -8,6 +8,7 @@ as a sentence end or not, using punctuation where there is some but not line bre
 follows araseg/camelbert/model.py: each word's label sits on its last subtoken; long texts are cut into
 512-token windows that overlap by STRIDE tokens, and overlapping logits are averaged.
 """
+import re
 from functools import cache
 
 import numpy as np
@@ -18,6 +19,8 @@ MODEL = "MBZUAI/sentseg-camelbert-NP"  # trained with punctuation kept and parag
 MAX_LENGTH = 512
 STRIDE = 64
 BATCH = 16
+# ARASEG's WordPiece vocab is unvoweled; diacritics turn tokens into [UNK], so strip them before inference.
+DIACRITICS = re.compile(r"[\u064b-\u065f\u0670\u0640]")
 
 
 @cache
@@ -54,17 +57,18 @@ def sentence_ends(words: list[str]) -> list[bool]:
         start += inner - STRIDE
     sums = np.zeros((len(ids), model.config.num_labels), np.float32)
     counts = np.zeros(len(ids), np.float32)
-    for b in range(0, len(windows), BATCH):
-        batch = windows[b:b + BATCH]
-        seqs = [[tok.cls_token_id] + ids[s:e] + [tok.sep_token_id] for s, e in batch]
-        width = max(len(x) for x in seqs)
-        mask = [[1] * len(x) + [0] * (width - len(x)) for x in seqs]
-        seqs = [x + [tok.pad_token_id] * (width - len(x)) for x in seqs]
-        logits = model(input_ids=torch.tensor(seqs, device=device()),
-                       attention_mask=torch.tensor(mask, device=device())).logits.float().cpu().numpy()
-        for (s, e), lg in zip(batch, logits):
-            sums[s:e] += lg[1:1 + e - s]
-            counts[s:e] += 1
+    with torch.inference_mode():
+        for b in range(0, len(windows), BATCH):
+            batch = windows[b:b + BATCH]
+            seqs = [[tok.cls_token_id] + ids[s:e] + [tok.sep_token_id] for s, e in batch]
+            width = max(len(x) for x in seqs)
+            mask = [[1] * len(x) + [0] * (width - len(x)) for x in seqs]
+            seqs = [x + [tok.pad_token_id] * (width - len(x)) for x in seqs]
+            logits = model(input_ids=torch.tensor(seqs, device=device()),
+                           attention_mask=torch.tensor(mask, device=device())).logits.float().cpu().numpy()
+            for (s, e), lg in zip(batch, logits):
+                sums[s:e] += lg[1:1 + e - s]
+                counts[s:e] += 1
     token_logits = sums / np.maximum(counts, 1)[:, None]
     last = {w: t for t, w in enumerate(word_ids) if w is not None}  # word -> its last subtoken
     ends = [False] * len(words)
@@ -75,10 +79,11 @@ def sentence_ends(words: list[str]) -> list[bool]:
 
 
 def split(text: str) -> list[list[str]]:
-    """The text's words, grouped into sentences."""
-    words = text.split()
+    """The text's words, grouped into sentences (preserving original diacritics)."""
+    raw_words = text.split()
+    bare_words = [DIACRITICS.sub("", w).replace("ٱ", "ا") or w for w in raw_words]
     out, cur = [], []
-    for word, end in zip(words, sentence_ends(words)):
+    for word, end in zip(raw_words, sentence_ends(bare_words)):
         cur.append(word)
         if end:
             out.append(cur)

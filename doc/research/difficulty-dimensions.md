@@ -11,6 +11,8 @@ Step 1 research for the book-level scorer. This file merges seven worker reports
 
 A second round (December 2026) looked only at the Arabic problems found while calibrating: [arabic-data-agy.md](raw/arabic-data-agy.md) (labelled Arabic data), [arabic-vocab-glm.md](raw/arabic-vocab-glm.md) (vocabulary resources) and [arabic-methods-glm.md](raw/arabic-methods-glm.md) (sentence splitting, tashkeel, register, language models). What came of it is in [../calibration.md](../calibration.md).
 
+A third round looked at classical Arabic and the Islamic sciences, whose study ladders and matn/sharh/mukhtasar pairs give same-content difficulty data: [classical-ladders-glm.md](raw/classical-ladders-glm.md) (which book comes at which level, per science), [classical-corpora-glm.md](raw/classical-corpora-glm.md) (OpenITI, Shamela, KITAB alignments and verified text pairs) and [classical-methods-glm.md](raw/classical-methods-glm.md) (readability of classical text, and why a sharh should read easier than its matn).
+
 ## The short answer
 
 All seven reports agree on one point: **score several dimensions on their own, then combine them.** A single number hides why a book is hard. Two books with the same score can be hard for different reasons: one for rare words, one for long tangled sentences, one because it is unvoweled Arabic with dialect dialogue ([Collins-Thompson 2014](https://doi.org/10.1075/itl.165.2.01col); [Vajjala 2022](https://aclanthology.org/2022.lrec-1.574/)). Coh-Metrix, ETS TextEvaluator and the Arabic SAMER and BAREC projects all moved from one formula to sets of features for this reason ([Graesser et al. 2011](https://doi.org/10.3102/0013189X11413260); [Sheehan et al. 2014](https://doi.org/10.1086/678294)).

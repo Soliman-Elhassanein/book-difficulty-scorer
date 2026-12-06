@@ -1,0 +1,224 @@
+{
+ "en": {
+  "anchors": {
+   "mtld": [
+    27.38096217225759,
+    102.67846451370384
+   ],
+   "sentence_len": [
+    7.897157894736842,
+    42.13499999999999
+   ],
+   "depth": [
+    2.9,
+    8.75
+   ],
+   "conn": [
+    5.230810153518772,
+    0.0
+   ],
+   "bits": [
+    5.3496026681286315,
+    9.03473125937929
+   ],
+   "n95": [
+    3.6020599913279625,
+    4.477121254719663
+   ],
+   "words": [
+    3.3010299956639813,
+    5.3979400086720375
+   ]
+  },
+  "weights": {
+   "vocabulary": 0.1761,
+   "variety": 0.0,
+   "syntax": 0.4052,
+   "cohesion": 0.0975,
+   "predictability": 0.3212
+  },
+  "fit": {
+   "train": {
+    "n": 3724,
+    "pearson_r": 0.615,
+    "spearman_rho": 0.619,
+    "per_dimension_rho": {
+     "vocabulary": 0.431,
+     "variety": 0.093,
+     "syntax": 0.436,
+     "cohesion": 0.167,
+     "predictability": 0.443
+    }
+   },
+   "test": {
+    "n": 988,
+    "pearson_r": 0.606,
+    "spearman_rho": 0.62,
+    "per_dimension_rho": {
+     "vocabulary": 0.412,
+     "variety": 0.1,
+     "syntax": 0.451,
+     "cohesion": 0.124,
+     "predictability": 0.451
+    }
+   },
+   "direction_rho": {
+    "mtld": 0.093,
+    "sentence_len": 0.406,
+    "depth": 0.435,
+    "overlap": 0.022,
+    "conn": -0.167,
+    "bits": 0.443
+   },
+   "against_research_direction": []
+  }
+ },
+ "ar": {
+  "anchors": {
+   "sentence_len": [
+    3.4488145896656537,
+    23.31791304347825
+   ],
+   "depth": [
+    2.090909090909091,
+    7.097142857142851
+   ],
+   "overlap": [
+    0.8461538461538461,
+    0.0262439399769142
+   ],
+   "bits": [
+    5.376562017610932,
+    12.380339937516633
+   ],
+   "clitics": [
+    0.22993197278911565,
+    0.6507441860465115
+   ],
+   "bplural": [
+    0.01115605493133583,
+    0.136878519710378
+   ],
+   "ambig": [
+    0.0,
+    0.4486412811994207
+   ],
+   "dialect": [
+    0.0,
+    0.4166666666666667
+   ],
+   "n95": [
+    4.292600754361476,
+    5.506452066503652
+   ],
+   "words": [
+    3.3010299956639813,
+    5.3979400086720375
+   ]
+  },
+  "weights": {
+   "vocabulary": 0.1392,
+   "syntax": 0.7014,
+   "cohesion": 0.075,
+   "predictability": 0.0,
+   "morphology": 0.0,
+   "tashkeel": 0.0,
+   "register": 0.0844
+  },
+  "fit": {
+   "train": {
+    "n": 1619,
+    "pearson_r": 0.717,
+    "spearman_rho": 0.734,
+    "per_dimension_rho": {
+     "vocabulary": 0.049,
+     "syntax": 0.704,
+     "cohesion": -0.412,
+     "predictability": -0.267,
+     "morphology": 0.157,
+     "tashkeel": -0.209,
+     "register": -0.154
+    }
+   },
+   "test": {
+    "n": 192,
+    "pearson_r": 0.664,
+    "spearman_rho": 0.671,
+    "per_dimension_rho": {
+     "vocabulary": 0.031,
+     "syntax": 0.626,
+     "cohesion": -0.354,
+     "predictability": -0.246,
+     "morphology": 0.059,
+     "tashkeel": -0.363,
+     "register": -0.033
+    }
+   },
+   "direction_rho": {
+    "mtld": -0.003,
+    "sentence_len": 0.718,
+    "depth": 0.674,
+    "overlap": 0.412,
+    "conn": 0.006,
+    "bits": -0.267,
+    "clitics": 0.11,
+    "bplural": 0.158,
+    "ambig": -0.209,
+    "dialect": -0.154
+   },
+   "against_research_direction": [
+    "overlap",
+    "bits",
+    "ambig",
+    "dialect"
+   ],
+   "test_books": {
+    "spearman_rho": 0.667,
+    "books": [
+     [
+      "Majed",
+      9.29,
+      28.1,
+      8778
+     ],
+     [
+      "Emarati Curriculum",
+      10.29,
+      28.1,
+      15530
+     ],
+     [
+      "Kalima",
+      11.17,
+      45.4,
+      4827
+     ],
+     [
+      "Hindawi",
+      11.78,
+      40.3,
+      17565
+     ],
+     [
+      "ReadMe++",
+      12.26,
+      52.2,
+      3193
+     ],
+     [
+      "ArabicMMLU",
+      12.66,
+      38.3,
+      11159
+     ],
+     [
+      "Wikipedia",
+      12.79,
+      50.7,
+      7890
+     ]
+    ]
+   }
+  }
+ }
+}

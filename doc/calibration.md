@@ -16,7 +16,7 @@ How the scorer's anchors and weights were fitted, how well the result predicts d
    - Length keeps a fixed weight of 0.05, because short passages can't fit it.
 5. **Report results on a held-out split** that the fit never saw.
 
-## English: CLEAR corpus (v6)
+## English: CLEAR corpus (v7)
 
 **Data:** 4,724 passages (about 170 words each) with teacher-based ease scores (`BT_easiness`). The target is the negative ease score. Split at random (`seed=7`): 3,735 to train (with an 80/20 inner dev split for fitting the neural blend share), 989 to test. Zero passages failed.
 
@@ -24,20 +24,23 @@ How the scorer's anchors and weights were fitted, how well the result predicts d
 
 | Dimension | Weight | What feeds it |
 |---|---|---|
-| Word load | 0.25 | Kuperman AoA (mean & p90), Brysbaert abstractness (reverse concreteness) |
+| Word load | 0.23 | Kuperman AoA (mean & p90), Brysbaert abstractness (reverse concreteness) |
 | Readability | 0.19 | ReadABERT (`tareknaous/readabert-en`) CEFR sentence level (mean & p90) |
-| Predictability | 0.18 | `distilgpt2` bits of surprise per word |
-| Syntax | 0.16 | Sentence length (mean & p90), parse depth, noun modifiers per noun, passive share |
-| Vocabulary | 0.12 | Content-word Zipf rarity, 3+ syllable share, hard/low-prevalence content-word share |
+| Predictability | 0.18 | `EleutherAI/pythia-410m` bits of surprise per word (v6: `distilgpt2`) |
+| Syntax | 0.17 | Sentence length (mean & p90), parse depth, noun modifiers per noun, passive share |
+| Vocabulary | 0.14 | Content-word Zipf rarity, 3+ syllable share, hard/low-prevalence content-word share |
 | Variety | 0.05 | MTLD lexical diversity |
 | Cohesion | 0.05 | Jaccard content-word overlap, linking words per 100 words |
 
-**Results on the 989 held-out passages:** `r = 0.758`, `ρ = 0.778` (before in v5: `r = 0.595`, `ρ = 0.610`). Training is `r = 0.758`, `ρ = 0.774`, so it is not overfitted. Without the neural ReadABERT dimension, the six interpretable dimensions alone still reach `r = 0.746`, `ρ = 0.760`.
+**Results on the 989 held-out passages:** `r = 0.763`, `ρ = 0.782` (v6: `r = 0.758`, `ρ = 0.778`; v5: `r = 0.595`, `ρ = 0.610`). Training is `r = 0.763`, `ρ = 0.777`, so it is not overfitted. Without the neural ReadABERT dimension, the six interpretable dimensions alone still reach `r = 0.750`, `ρ = 0.765`.
+
+**v7: a better language model for predictability.** `distilgpt2`, trained on web text, found plain children's stories surprising: a 1,154-word children's story scored 30, level with adult romance novels, mostly from predictability. Five models were compared on every benchmark set with only predictability swapped (`results/benchmark/lm-comparison/`): `distilgpt2`, `EleutherAI/pythia-410m`, `HuggingFaceTB/SmolLM2-360M`, `Qwen/Qwen2.5-0.5B` and `allenai/OLMo-2-0425-1B`. Pythia-410M (trained on The Pile, which includes Project Gutenberg) was the only one at least as good as `distilgpt2` on every set and the best on CLEAR (predictability alone `ρ = 0.47` vs `0.44`); the 1B model was the worst on short exam passages (`ρ = 0.19` on Cambridge, `0.11` on ELG), because a large model finds nearly all text predictable. With Pythia the children's story drops to about 27, and picture and children's books drop 2 points while the hardest books stay put. Pythia runs in half precision on the GPU (about 0.8 GB per worker).
 
 | Formula or single dimension, CLEAR test (`n = 989`) | r | ρ |
 |---|---|---|
-| **This scorer (v6)** | **0.758** | **0.778** |
-| **This scorer, interpretable 6 dims only** | **0.746** | **0.760** |
+| **This scorer (v7)** | **0.763** | **0.782** |
+| **This scorer, interpretable 6 dims only** | **0.750** | **0.765** |
+| Scorer v6 (`distilgpt2`) | 0.758 | 0.778 |
 | Readability dimension alone (`readabert`) | — | 0.708 |
 | Word load dimension alone (`aoa`, `abstract`) | — | 0.660 |
 | CAREC (Crossley et al.) | 0.606 | 0.606 |
@@ -51,7 +54,7 @@ How the scorer's anchors and weights were fitted, how well the result predicts d
 | Syntax dimension alone | — | 0.524 |
 | ARI | 0.498 | 0.534 |
 
-**Genre bias eliminated:** in v5, `distilgpt2` alone pushed literary passages artificially higher than informational prose (`Info − Lit` standardized bias `−0.575 SD`). In v6, held-out accuracy holds on both genres (`Info r = 0.749`, `Lit r = 0.722`) with `Info − Lit` bias reduced to **`+0.012 SD`**.
+**Genre bias eliminated:** in v5, `distilgpt2` alone pushed literary passages artificially higher than informational prose (`Info − Lit` standardized bias `−0.575 SD`). In v7, held-out accuracy holds on both genres (`Info r = 0.746`, `Lit r = 0.733`) with an `Info − Lit` bias of **`+0.046 SD`** (v6: `+0.012`).
 
 **Measure directions on CLEAR training split (Spearman ρ with difficulty; 0 conflicts):**
 
@@ -65,14 +68,16 @@ How the scorer's anchors and weights were fitted, how well the result predicts d
 | Hard-word prevalence (`prev_hard`) | 0.431 | Content words <90% known in Brysbaert |
 | Noun modifiers (`noun_mods`) | 0.423 | Modifiers per noun |
 | Sentence length mean / p90 | 0.415 / 0.388 | Long sentences (>150w sliced, not dropped) |
-| Surprise per word (`bits`) | 0.407 | Clean `PERSON`-span replacement |
+| Surprise per word (`bits`) | 0.437 | Pythia-410M, clean `PERSON`-span replacement (v6 `distilgpt2`: 0.407) |
 | Abstractness (`abstract`) | 0.394 | Reverse Brysbaert concreteness |
 | Passive sentence rate (`passive`) | 0.350 | Passives per sentence |
 | Linking words (`conn`) | −0.164 | More explicit connectives means easier |
 | Sentence overlap (`overlap`) | −0.134 | Fixed from binary `+0.022` to Jaccard |
 | MTLD | 0.095 | Lexical diversity |
 
-**Book check:** on the 100 Project Gutenberg classics in [example-scores.md](example-scores.md) (v5 → v6):
+**Book check, v6 → v7:** the 100 classics in [example-scores.md](example-scores.md) drop 1.4 points on average, most where `distilgpt2` found plain dialogue surprising: *The Importance of Being Earnest* (`47.2 → 42.6`), *Pygmalion* (`48.1 → 44.2`), *Alice's Adventures in Wonderland* (`44.4 → 41.0`), *Through the Looking-Glass* (`46.6 → 43.0`). Dense prose holds or rises slightly: Kafka's *The Trial* (`44.6 → 45.2`), *Beyond Good and Evil* (`77.0 → 77.7`). The easiest is still *The Wonderful Wizard of Oz* (`36.7`).
+
+**Book check, v5 → v6:**
 
 - **Easiest classics:** *The Wonderful Wizard of Oz* (`37.1 → 38.4`), *Grimms’ Fairy Tales* (`42.6 → 41.0`), *The Yellow Wallpaper* (`40.0 → 41.7`), and *Metamorphosis* (`41.7 → 43.2`).
 - **Philosophy & abstract works corrected:** *The Analects* rises out of the bottom spot (`36.8 → 50.3`), *The Republic* rises from light fiction levels to upper philosophy (`47.7 → 60.3`), *Meditations* rises (`58.5 → 67.9`), and *The Trial* moves cleanly above children's fiction (`37.2 → 44.6`).
@@ -81,7 +86,7 @@ How the scorer's anchors and weights were fitted, how well the result predicts d
 
 ## English benchmark
 
-`book_difficulty/benchmark_en.py` tests the English scorer on four labelled sets (scoring the same measured texts under `weights-en-v5.json` vs v6):
+`book_difficulty/benchmark_en.py` tests the English scorer on six labelled sets:
 
 | Set | What | Truth | Texts |
 |---|---|---|---|
@@ -89,16 +94,22 @@ How the scorer's anchors and weights were fitted, how well the result predicts d
 | `cambridge` | [UniversalCEFR Cambridge Exams](https://huggingface.co/datasets/UniversalCEFR/cambridge_exams_en) reading passages | CEFR A2–C2 | 331 |
 | `elg` | [UniversalCEFR ELG](https://huggingface.co/datasets/UniversalCEFR/elg_cefr_en) multi-source texts (80+ words) | CEFR A1–C2 | 300 |
 | `clear_test` | Held-out CLEAR split | `-BT_easiness` + `Info`/`Lit` bias | 989 |
+| `books` | Well-known whole books from Project Gutenberg | 4 tiers: picture books and first readers, children's books, ordinary adult novels, famously hard | 32 |
+| `mcguffey` | The McGuffey Eclectic Readers, a graded 19th-century school series | Primer to Sixth Reader | 7 |
 
 **Results (pairs in order / Spearman ρ):**
 
-| Set | Baseline: sentence length | Model before (v5) | Model now (v6) | v6 (no neural) |
-|---|---|---|---|---|
-| `onestop` (within article) | 97% / +0.95 | 99% / +0.98 | **99% / +0.98** | **99% / +0.99** |
-| `onestop` (across all articles) | 79% / +0.60 | 84% / +0.69 | **86% / +0.73** | 86% / +0.72 |
-| `cambridge` | 77% / +0.61 | 88% / +0.83 | **92% / +0.89** | 91% / +0.87 |
-| `elg` | 80% / +0.72 | 86% / +0.83 | **88% / +0.87** | 87% / +0.85 |
-| `clear_test` | 65% / +0.43 | 71% / +0.61 | **79% / +0.78** | 78% / +0.76 |
+| Set | Baseline: sentence length | v5 | v6 | **v7 (now)** | v7 (no neural) |
+|---|---|---|---|---|---|
+| `onestop` (within article) | 97% / +0.95 | 99% / +0.98 | 99% / +0.98 | **99% / +0.98** | 99% / +0.98 |
+| `onestop` (across all articles) | 79% / +0.60 | 84% / +0.69 | 86% / +0.73 | **86% / +0.73** | 85% / +0.71 |
+| `cambridge` | 77% / +0.61 | 88% / +0.83 | 92% / +0.89 | **91% / +0.88** | 91% / +0.87 |
+| `elg` | 80% / +0.72 | 86% / +0.83 | 88% / +0.87 | **88% / +0.86** | 87% / +0.85 |
+| `clear_test` | 65% / +0.43 | 71% / +0.61 | 79% / +0.78 | **79% / +0.78** | 78% / +0.77 |
+| `books` | 65% / +0.35 | — | 84% / +0.74 | **85% / +0.76** | 86% / +0.78 |
+| `mcguffey` | 100% / +1.00 | — | 95% / +0.96 | **95% / +0.96** | 90% / +0.89 |
+
+**Book tiers (v7 mean score):** picture books and first readers 36.0, children's books 38.9, ordinary adult novels 46.2, famously hard 67.2 (v6: 38.0, 40.4, 48.1, 67.5). The hardest end is right: *Paradise Lost* 78.5, *Sartor Resartus* 77.8, *The Anatomy of Melancholy* 77.6, *The Faerie Queene* 76.3, *Critique of Pure Reason* 74.5. Known blind spots, where difficulty lies in content or storytelling rather than words and sentences: Hemingway (*A Farewell to Arms* 31.2, below most children's books), *The Sound and the Fury* (37.1) and *Tender Buttons* (54.6). Picture books and children's books are only 3 points apart; Beatrix Potter's *Squirrel Nutkin* (44.4) uses genuinely adult words.
 
 The full report is written to `results/benchmark/report-en.md` and per-text predictions to `results/benchmark/texts-en.csv`.
 

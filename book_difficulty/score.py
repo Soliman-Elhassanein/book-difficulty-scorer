@@ -11,7 +11,7 @@ import statistics
 from functools import cache
 from pathlib import Path
 
-VERSION = {"en": 6, "ar": 8}  # per language; bump when its scoring changes, so saved scores are redone
+VERSION = {"en": 7, "ar": 8}  # per language; bump when its scoring changes, so saved scores are redone
 WEIGHTS_FILE = Path(__file__).with_name("weights.json")
 COVERAGE_SIZES = [1000, 2000, 3000, 5000, 8000, 12000, 20000, 30000, 50000, 100000]
 PART_WORDS = 3000         # fixed-size parts when a book has no chapter headings

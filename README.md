@@ -51,7 +51,7 @@ uv run camel_data -i light     # Arabic morphology and dialect data (about 500 M
 
 These download automatically to Hugging Face / `data/lexicons/` the first time they're needed:
 
-- **English:** `distilgpt2`, `tareknaous/readabert-en`, Brysbaert concreteness/prevalence norms, Kuperman age-of-acquisition ratings
+- **English:** `EleutherAI/pythia-410m`, `tareknaous/readabert-en`, Brysbaert concreteness/prevalence norms, Kuperman age-of-acquisition ratings
 - **Arabic:** `aubmindlab/aragpt2-base`, `CAMeL-Lab/readability-arabertv2-d3tok-reg`, Stanza's Arabic parser, SAMER readability lexicon, and CAMeL Classical/MSA frequency tables
 
 ## Quick start
@@ -97,7 +97,7 @@ Each book gets a 0–100 score on each dimension, where higher means harder. The
 | Syntax | Words per sentence (mean and 90th percentile), parse-tree depth, plus English noun modifiers per noun and passive sentence rate | both |
 | Variety | MTLD, a measure of lexical variety that doesn't depend on text length | both |
 | Cohesion | Jaccard content-word overlap between neighbouring sentences, and linking words ("because", "therefore") per 100 words | both |
-| Predictability | How surprised a causal language model (`distilgpt2` / `aragpt2-base`) is per word (with `PERSON` names normalized) | both |
+| Predictability | How surprised a causal language model (`pythia-410m` / `aragpt2-base`) is per word (with `PERSON` names normalized) | both |
 | Morphology | Attached clitics per word and broken plurals | Arabic |
 | Tashkeel | Unvoweled content words with context ambiguity or no dictionary analysis | Arabic |
 | Register | Max of dialect share and Classical-vs-MSA corpus log-likelihood contrast | Arabic |
@@ -108,14 +108,14 @@ Each book gets a 0–100 score on each dimension, where higher means harder. The
 
 | Language | Fitted weights | Held-out accuracy |
 |---|---|---|
-| English (v6) | word load 0.25, readability 0.19, predictability 0.18, syntax 0.16, vocabulary 0.12, variety 0.05, cohesion 0.05 | **`r = 0.76`, `ρ = 0.78`** on CLEAR (`n = 989`, `Info − Lit` bias `+0.01 SD`, `0` conflicts; `r = 0.75` without neural). Beats CAREC (`0.61`), New Dale–Chall (`0.59`), SMOG (`0.59`), and Flesch–Kincaid (`0.53`). |
+| English (v7) | word load 0.23, readability 0.19, predictability 0.18, syntax 0.17, vocabulary 0.14, variety 0.05, cohesion 0.05 | **`r = 0.76`, `ρ = 0.78`** on CLEAR (`n = 989`, `Info − Lit` bias `+0.05 SD`, `0` conflicts; `r = 0.75` without neural). Beats CAREC (`0.61`), New Dale–Chall (`0.59`), SMOG (`0.59`), and Flesch–Kincaid (`0.53`). |
 | Arabic (v8) | readability 0.30, syntax 0.27, vocabulary 0.13, and 0.05 each for variety, cohesion, predictability, morphology, tashkeel, register | **`r = 0.90`, `ρ = 0.90`** on clean prose BAREC (`n = 135`; `r = 0.68`, `ρ = 0.67` on all 193 BAREC test documents). |
 
 Every fitted dimension carries at least 0.05; Length adds a fixed 0.05.
 
 **Benchmarks (Spearman `ρ` / pairs in order):**
 
-- **English v6 (`benchmark_en`):** OneStopEnglish within-article `0.98` / `99%` (across all 567 articles `0.73` / `86%`), Cambridge Exams A2–C2 `0.89` / `92%`, UniversalCEFR ELG `0.87` / `88%`, held-out CLEAR `0.78` / `79%`.
+- **English v7 (`benchmark_en`):** OneStopEnglish within-article `0.98` / `99%` (across all 567 articles `0.73` / `86%`), Cambridge Exams A2–C2 `0.88` / `91%`, UniversalCEFR ELG `0.86` / `88%`, held-out CLEAR `0.78` / `79%`, 32 well-known books in 4 tiers (picture books to *Paradise Lost*) `0.76` / `85%`, McGuffey reader ladder `0.96` / `95%`.
 - **Arabic v8 (`benchmark`):** Emarati textbooks `0.82` / `85%`, Saudi DARES `0.86` / `86%`, whole Hindawi books `0.85` / `83%`, adult-learner GLOSS `0.63` / `75%`, classical OpenITI ladders `0.13` / `57%`.
 
 Full tables and breakdowns are in [doc/calibration.md](doc/calibration.md), and the underlying research is in [doc/research/difficulty-dimensions.md](doc/research/difficulty-dimensions.md).

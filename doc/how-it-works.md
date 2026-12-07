@@ -73,7 +73,7 @@ Long runs are cut at 150 words (English) or 80 words (Arabic).
 
 ### `predict.py`: surprise per word
 
-`add_surprisal` groups sentences into passages of about 150 words and scores up to 60 evenly spaced passages with a small language model (`distilgpt2` for English, `aragpt2-base` for Arabic). Each sentence in a scored passage gets `bits`: the model's total surprise divided by the number of *words*.
+`add_surprisal` groups sentences into passages of about 150 words and scores up to 60 evenly spaced passages with a small language model (`EleutherAI/pythia-410m` for English, in half precision on the GPU; `aragpt2-base` for Arabic). Each sentence in a scored passage gets `bits`: the model's total surprise divided by the number of *words*.
 
 It divides by words, not model tokens, because per token, long jargon looks easy: the model guesses "-ological" once it has seen "phenomen-".
 

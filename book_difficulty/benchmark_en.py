@@ -11,6 +11,10 @@ Four sets, each with its own difficulty label (the truth), compared with our boo
   clear_test  988 held-out CLEAR passages with Info vs Lit category bias breakdown
   books       38 well-known whole books in 4 tiers, from picture books to the hardest classics (Project Gutenberg)
   mcguffey    the 7 McGuffey Eclectic Readers, Primer to Sixth: a graded school ladder (Project Gutenberg)
+  versions    same content, two versions: an original vs its children's retelling, or an old verse translation vs
+              a plain prose one. The order is known (see VERSION_PAIRS); confidence A or B, both judged
+  ladders     every English translation of the Iliad, Odyssey, Divine Comedy and Aeneid, in an expected order
+              that is a matter of taste (confidence C): reported, not judged
 
 Sources download to data/benchmark/ on first run; texts are measured once and cached in
 results/benchmark/, so scoring with new weights is instant.
@@ -59,6 +63,45 @@ BOOK_TIERS = {
         10800: "The Anatomy of Melancholy", 4264: "The Golden Bowl", 1079: "Tristram Shandy", 20: "Paradise Lost",
         4300: "Ulysses", 1051: "Sartor Resartus", 6930: "The Faerie Queene, vol. 1"},
 }
+# Same content, two versions: (harder Gutenberg id, easier id, confidence, what). Fixed before any was scored.
+# A: one version was made easier on purpose (a children's retelling) or is plainly so (Elizabethan or Augustan verse
+#    vs modern prose); B: very likely, but the easier text may keep some of the original's language.
+VERSION_PAIRS = [
+    (6930, 79406, "A", "Faerie Queene vol. 1 vs Mary Macleod, Stories from the Faerie Queene"),
+    (6930, 41350, "A", "Faerie Queene vol. 1 vs Jeanie Lang, Stories from the Faerie Queen, Told to the Children"),
+    (6930, 35161, "A", "Faerie Queene vol. 1 vs Sophia MacLehose, Tales from Spenser"),
+    (100, 573, "A", "Shakespeare, Complete Works vs Lamb, Tales from Shakespeare"),
+    (100, 1430, "A", "Shakespeare, Complete Works vs Nesbit, Beautiful Stories from Shakespeare"),
+    (2199, 43993, "A", "Iliad (Butler prose) vs Havell, Stories from the Iliad"),
+    (2199, 68127, "A", "Iliad (Butler prose) vs Jeanie Lang, Stories from the Iliad, Told to the Children"),
+    (1727, 13725, "A", "Odyssey (Butler prose) vs Havell, Stories from the Odyssey"),
+    (996, 55106, "A", "Don Quixote (Ormsby) vs Don Quixote Retold by Judge Parry"),
+    (1251, 22396, "A", "Le Morte d'Arthur vol. 1 vs Gilbert, King Arthur's Knights Re-told for Boys & Girls"),
+    (1251, 25654, "A", "Le Morte d'Arthur vol. 1 vs Macgregor, Stories of King Arthur's Knights, Told to the Children"),
+    (1251, 15551, "A", "Le Morte d'Arthur vol. 1 vs Clay, Stories from Le Morte D'Arthur and the Mabinogion"),
+    (1251, 22053, "A", "Le Morte d'Arthur vol. 1 vs Cutler, Stories of King Arthur and His Knights"),
+    (521, 67907, "A", "Robinson Crusoe vs Robinson Crusoe, Told to the Children"),
+    (271, 11860, "A", "Black Beauty vs Black Beauty, Young Folks' Edition"),
+    (2383, 43984, "B", "Canterbury Tales (Purves) vs Chaucer for Children (quotes Chaucer's Middle English)"),
+    (10800, 79662, "B", "Anatomy of Melancholy vs The Gist of Burton's Anatomy of Melancholy (condensed, Burton's words)"),
+    (51355, 2199, "A", "Iliad: Chapman 1611 verse vs Butler 1898 prose"),
+    (6130, 2199, "A", "Iliad: Pope 1720 couplets vs Butler 1898 prose"),
+    (48895, 1727, "A", "Odyssey: Chapman 1614 verse vs Butler 1900 prose"),
+    (3160, 1727, "A", "Odyssey: Pope 1725 couplets vs Butler 1900 prose"),
+    (8800, "norton", "A", "Divine Comedy: Cary 1814 blank verse vs Norton 1891 prose"),
+    (228, 61596, "A", "Aeneid: Dryden 1697 couplets vs Humphries 1951 modern verse"),
+]
+# Every English translation we have, in the order we expect (hardest first): taste, so reported only.
+LADDERS = {
+    "Iliad": [51355, 6130, 6150, 3059, 2199],      # Chapman, Pope, Derby, Lang/Leaf/Myers, Butler
+    "Odyssey": [48895, 3160, 24269, 1728, 1727],   # Chapman, Pope, Cowper, Butcher & Lang, Butler
+    "Divine Comedy": [8800, 1004, "norton"],       # Cary, Longfellow, Norton
+    "Aeneid": [228, 22456, 61596],                 # Dryden, Mackail, Humphries
+}
+COMBINED = {"norton": [1995, 1996, 1997]}  # Norton's Dante comes in three volumes
+# Editions whose editors' footnotes are 2-24% of the file: drop those note paragraphs ("[12] ...")
+STRIP_NOTES = {6130, 1727, 43984, 1995, 1996, 1997, 48895, 24269}
+FOOTNOTE = re.compile(r"(?ms)^\s*\[(?:Footnote|Note|\d+)[^\]]{0,10}[:\]].*?(?=\n\s*\n|\Z)")
 MCGUFFEY = {14642: (0, "Primer"), 14640: (1, "First Reader"), 14668: (2, "Second Reader"), 14766: (3, "Third Reader"),
             14880: (4, "Fourth Reader"), 15040: (5, "Fifth Reader"), 16751: (6, "Sixth Reader")}
 
@@ -173,6 +216,31 @@ def _gutenberg(book_id: int) -> str:
     return extract._clean_txt(path.read_text(encoding="utf-8", errors="ignore"))
 
 
+def _text(key) -> str:
+    """A version's text: one Gutenberg book, or several volumes joined; editors' footnotes dropped where listed."""
+    parts = []
+    for gid in COMBINED.get(key, [key]):
+        text = _gutenberg(gid)
+        parts.append(FOOTNOTE.sub("", text) if gid in STRIP_NOTES else text)
+    return "\n\n".join(parts)
+
+
+def _versions() -> list[dict]:
+    """Each pair is its own group: harder text labelled 1, easier 0."""
+    out = []
+    for hard, easy, conf, what in VERSION_PAIRS:
+        for key, label in ((hard, 1.0), (easy, 0.0)):
+            out.append({"id": f"book:{key}", "text": _text(key), "label": label, "group": f"{hard}>{easy}",
+                        "confidence": conf, "title": what.split(" vs ")[label == 0.0] if " vs " in what else str(key),
+                        "pair": what})
+    return out
+
+
+def _ladders() -> list[dict]:
+    return [{"id": f"book:{key}", "text": _text(key), "label": float(len(keys) - i), "group": work,
+             "title": f"{work} #{key}"} for work, keys in LADDERS.items() for i, key in enumerate(keys)]
+
+
 def _books() -> list[dict]:
     return [{"id": f"book:{gid}", "text": _gutenberg(gid), "label": float(tier), "title": title}
             for tier, books in BOOK_TIERS.items() for gid, title in books.items()]
@@ -184,8 +252,8 @@ def _mcguffey() -> list[dict]:
 
 
 SETS = {"onestop": _onestop, "cambridge": _cambridge, "elg": _elg, "clear_test": _clear_test,
-        "books": _books, "mcguffey": _mcguffey}
-BOOK_SETS = {"books", "mcguffey"}  # few long texts: list each one in the report
+        "books": _books, "mcguffey": _mcguffey, "versions": _versions, "ladders": _ladders}
+BOOK_SETS = {"books", "mcguffey", "ladders"}  # few long texts: list each one in the report
 
 
 def _measure(item: dict):
@@ -211,7 +279,7 @@ def measure(items: list[dict], workers: int) -> dict:
         for it in items:
             if it["id"] not in done and "clear_id" in it and it["clear_id"] in cal:
                 done[it["id"]] = cal[it["clear_id"]]
-    todo = [it for it in items if it["id"] not in done]
+    todo = list({it["id"]: it for it in items if it["id"] not in done}.values())  # a text can be in several sets
     if todo:
         print(f"measuring {len(todo)} texts with {workers} workers ...")
         pool = mp.get_context("spawn").Pool(workers) if workers > 1 else None
@@ -250,6 +318,10 @@ TRUTH = {
     "books": ("tier (1 picture books, 2 children's, 3 ordinary adult novels, 4 famously hard)",
               lambda x: {1: "1 picture books", 2: "2 children's", 3: "3 adult novels", 4: "4 famously hard"}[round(x)]),
     "mcguffey": ("McGuffey reader (0 = Primer .. 6 = Sixth Reader)", lambda x: f"Reader {x:g}"),
+    "versions": ("same content: 1 = the harder version, 0 = the easier one (pairs judged within each pair)",
+                 lambda x: "harder version" if x else "easier version"),
+    "ladders": ("translations of one work, expected order (higher = expected harder; taste, not judged)",
+                lambda x: f"expected rank {x:g}"),
 }
 
 
@@ -303,6 +375,25 @@ def main() -> None:
             details.append(f"| {g} | {len(idx)} | " + " | ".join(
                 f"{statistics.fmean(preds[m][i] for i in idx):.1f}" for m in model_names) + " |")
         details.append("")
+        if name == "versions":
+            m0 = "model now"
+            score_of = {it["id"]: preds[m0][i] for i, it in enumerate(scored)}
+            details += ["| Pair | Confidence | Harder version | Easier version | Gap | Right order? |",
+                        "|---|---|---|---|---|---|"]
+            gaps = {"A": [], "B": []}
+            for hard, easy, conf, what in VERSION_PAIRS:
+                h, e = score_of.get(f"book:{hard}"), score_of.get(f"book:{easy}")
+                if h is None or e is None:
+                    continue
+                gaps[conf].append(h - e)
+                mark = "yes" if h - e >= 2 else ("near tie" if h > e else "**no**")
+                details.append(f"| {what} | {conf} | {h:.1f} | {e:.1f} | {h - e:+.1f} | {mark} |")
+            for conf, g in gaps.items():
+                if g:
+                    details.append(f"\n**Confidence {conf}:** {sum(x > 0 for x in g)}/{len(g)} pairs in order, "
+                                   f"mean gap {statistics.fmean(g):+.1f} points, "
+                                   f"{sum(0 < x < 2 for x in g)} near ties (< 2 points).")
+            details.append("")
         if name in BOOK_SETS:
             m0 = model_names[-1] if len(model_names) == 1 else "model now"
             details += [f"| Book | Truth | {m0} |", "|---|---|---|"]

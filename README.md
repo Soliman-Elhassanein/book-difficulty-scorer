@@ -115,7 +115,7 @@ Every fitted dimension carries at least 0.05; Length adds a fixed 0.05.
 
 **Benchmarks (Spearman `ρ` / pairs in order):**
 
-- **English v7 (`benchmark_en`):** OneStopEnglish within-article `0.98` / `99%` (across all 567 articles `0.73` / `86%`), Cambridge Exams A2–C2 `0.88` / `91%`, UniversalCEFR ELG `0.86` / `88%`, held-out CLEAR `0.78` / `79%`, 32 well-known books in 4 tiers (picture books to *Paradise Lost*) `0.76` / `85%`, McGuffey reader ladder `0.96` / `95%`.
+- **English v7 (`benchmark_en`):** OneStopEnglish within-article `0.98` / `99%` (across all 567 articles `0.73` / `86%`), Cambridge Exams A2–C2 `0.88` / `91%`, UniversalCEFR ELG `0.86` / `88%`, held-out CLEAR `0.78` / `79%`, 32 well-known books in 4 tiers (picture books to *Paradise Lost*) `0.76` / `85%`, McGuffey reader ladder `0.96` / `95%`, same-content pairs (children's retellings and old verse vs modern prose translations) `91%` (19 of 21 certain pairs, mean gap 10.7 points).
 - **Arabic v8 (`benchmark`):** Emarati textbooks `0.82` / `85%`, Saudi DARES `0.86` / `86%`, whole Hindawi books `0.85` / `83%`, adult-learner GLOSS `0.63` / `75%`, classical OpenITI ladders `0.13` / `57%`.
 
 Full tables and breakdowns are in [doc/calibration.md](doc/calibration.md), and the underlying research is in [doc/research/difficulty-dimensions.md](doc/research/difficulty-dimensions.md).

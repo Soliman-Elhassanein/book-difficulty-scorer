@@ -86,7 +86,7 @@ How the scorer's anchors and weights were fitted, how well the result predicts d
 
 ## English benchmark
 
-`book_difficulty/benchmark_en.py` tests the English scorer on six labelled sets:
+`book_difficulty/benchmark_en.py` tests the English scorer on eight labelled sets:
 
 | Set | What | Truth | Texts |
 |---|---|---|---|
@@ -96,6 +96,8 @@ How the scorer's anchors and weights were fitted, how well the result predicts d
 | `clear_test` | Held-out CLEAR split | `-BT_easiness` + `Info`/`Lit` bias | 989 |
 | `books` | Well-known whole books from Project Gutenberg | 4 tiers: picture books and first readers, children's books, ordinary adult novels, famously hard | 32 |
 | `mcguffey` | The McGuffey Eclectic Readers, a graded 19th-century school series | Primer to Sixth Reader | 7 |
+| `versions` | Same content, two versions: an original vs its children's retelling, or 17th/18th-century verse translations vs modern prose | which version is harder, fixed in `VERSION_PAIRS` before scoring; confidence A (21 pairs) or B (2) | 35 |
+| `ladders` | Every English translation we have of the *Iliad*, *Odyssey*, *Divine Comedy* and *Aeneid* | expected order, a matter of taste (confidence C): reported, not judged | 16 |
 
 **Results (pairs in order / Spearman ρ):**
 
@@ -108,7 +110,10 @@ How the scorer's anchors and weights were fitted, how well the result predicts d
 | `clear_test` | 65% / +0.43 | 71% / +0.61 | 79% / +0.78 | **79% / +0.78** | 78% / +0.77 |
 | `books` | 65% / +0.35 | — | 84% / +0.74 | **85% / +0.76** | 86% / +0.78 |
 | `mcguffey` | 100% / +1.00 | — | 95% / +0.96 | **95% / +0.96** | 90% / +0.89 |
+| `versions` (pairs) | 43% | — | — | **91%** | 91% |
+| `ladders` (C, not judged) | 27% / −0.68 | — | — | **81% / +0.75** | 81% / +0.75 |
 
+**Same-content pairs (v7):** 19 of 21 confidence-A pairs in the right order, mean gap +10.7 points; both B pairs right (+8.5). The 8 editions where editors' footnotes made up 2–24% of the file have those notes dropped first. The size of the gap follows how far the retelling simplifies the language: the "Told to the Children" series for young children drops 18–39 points (*Faerie Queene* 76.3 → 37.7, *Le Morte d'Arthur* 58.4 → 36.8, *Robinson Crusoe* 57.0 → 39.4), while retellings for older readers that keep an archaic style drop only 2–4 (Gilbert, Clay and Cutler's Arthur; Lamb's *Tales from Shakespeare*, a near tie at 61.2 vs 62.9). The two misses are H. L. Havell's *Stories from the Iliad* and *Stories from the Odyssey* (60.2 and 58.0), which score above Samuel Butler's deliberately plain prose translations (58.8 and 54.8). Havell writes in elevated heroic style ("If they abide here till to-morrow… Then shall Diomede… pay the price"), so his versions are shorter but not plainer; the label, fixed before scoring, was too confident. Old verse translations score 12–18 points above Butler's prose (Chapman and Pope, *Iliad* and *Odyssey*). Sentence length alone gets the pairs wrong more often than right (43%): retellings for children still use long sentences.
 **Book tiers (v7 mean score):** picture books and first readers 36.0, children's books 38.9, ordinary adult novels 46.2, famously hard 67.2 (v6: 38.0, 40.4, 48.1, 67.5). The hardest end is right: *Paradise Lost* 78.5, *Sartor Resartus* 77.8, *The Anatomy of Melancholy* 77.6, *The Faerie Queene* 76.3, *Critique of Pure Reason* 74.5. Known blind spots, where difficulty lies in content or storytelling rather than words and sentences: Hemingway (*A Farewell to Arms* 31.2, below most children's books), *The Sound and the Fury* (37.1) and *Tender Buttons* (54.6). Picture books and children's books are only 3 points apart; Beatrix Potter's *Squirrel Nutkin* (44.4) uses genuinely adult words.
 
 The full report is written to `results/benchmark/report-en.md` and per-text predictions to `results/benchmark/texts-en.csv`.

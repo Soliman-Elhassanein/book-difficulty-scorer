@@ -311,7 +311,7 @@ def _rho(pred: list[float], truth: list[float], groups: list | None) -> float:
         idx = [i for i, x in enumerate(groups) if x == g]
         if len({truth[i] for i in idx}) >= 3:
             rhos.append(float(spearmanr([pred[i] for i in idx], [truth[i] for i in idx]).statistic))
-    return statistics.fmean(rhos)
+    return statistics.fmean(rhos) if rhos else float("nan")  # pairs have only two levels
 
 
 def main() -> None:

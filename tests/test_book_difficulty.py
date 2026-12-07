@@ -543,6 +543,9 @@ def test_store_round_trips_books_and_sections(tmp_path):
     store.save(db, {**en, "score": 50.0, "raw": {"words": 1200}, "sections": en["sections"][:1]})
     again = store.load(db)[en["path"]]
     assert again["score"] == 50.0 and again["raw"] == {"words": 1200} and len(again["sections"]) == 1
+    se = {**ar, "path": "https://example.org/se-book", "link": "https://example.org/se-book"}
+    store.save(db, se, "standard-ebooks")  # one file, but each source loads on its own
+    assert store.load(db, "standard-ebooks") == {se["path"]: se} and se["path"] not in store.load(db)
 
 
 def test_store_moves_an_old_json_library_in(tmp_path):

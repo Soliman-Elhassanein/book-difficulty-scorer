@@ -158,7 +158,7 @@ book_difficulty/            the package
   pipeline.py               chapters -> sentences for the detected language
   score.py                  measures -> 0-100 dimensions -> book & chapter scores
   reader.py                 reader level, personal weights, coverage & verdicts
-  store.py                  scored-book library in SQLite (books + sections tables)
+  store.py                  all scored books in one SQLite file (books + sections tables)
   vocabtest.py              yes/no vocabulary test with guessing correction
   calibrate.py              fitting anchors, dimension weights, and neural blends
   benchmark_en.py           4-set English benchmark (OneStopEnglish, Cambridge, ELG, CLEAR)

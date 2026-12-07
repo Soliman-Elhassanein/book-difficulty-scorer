@@ -164,11 +164,11 @@ This is the `books` command. `analyze(path, library)` is the only entry point th
 
 `data/` and `personal/` are both gitignored.
 
-**`data/library.db`:** the scored books, in SQLite (`store.py`). Open it with any SQLite tool, DuckDB or pandas.
+**`data/library.db`:** every scored book, in SQLite (`store.py`): your own files (`source = 'local'`) and the Standard Ebooks catalogue (`source = 'standard-ebooks'`). `books` commands only use local books. Open it with any SQLite tool, DuckDB or pandas.
 
 ```text
 books     one row per book
-  id, path (unique, absolute), name, lang ("en"/"ar"),
+  id, path (unique: absolute file path, or the catalogue link), source, name, lang ("en"/"ar"),
   stamp        "v<VERSION>:<size>:<mtime>"  (changes when the file or scoring code changes)
   calibration  hash of this language's weights.json section
   score        0-100

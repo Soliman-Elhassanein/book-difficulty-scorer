@@ -83,7 +83,6 @@ Keep rating books as you finish them, and your level moves up with you.
 | `books next [FOLDER]` | Score every book in a folder (default `data/books/`) and rank them for you. |
 | `books level` | Show your level, vocabulary estimate, and rated books, per language. |
 | `books test en\|ar` | Yes/no vocabulary test that gives a starting level. |
-| `books report [FOLDER] [--books DIR]` | Write one results table per language (default `results/`). `--books DIR` lists only the books in that folder. |
 
 Run each one as `uv run books …`. First-time scoring of a full novel takes from a few seconds to about a minute depending on length and GPU availability; after that it is cached, so rescoring is instant.
 
@@ -165,11 +164,10 @@ book_difficulty/            the package
   benchmark.py              6-set Arabic benchmark + 28 matn/sharh/mukhtasar pairs
   classical_benchmark.json  classical Arabic study ladders and same-content pairs
   weights.json              fitted anchors and dimension weights
-tests/                      pytest suite (51 tests)
+tests/                      pytest suite (50 tests)
 doc/                        documentation and research
 data/                       books (data/books/), lexicons, caches and library.db (gitignored)
 personal/                   your ratings and test results; its own git repo (gitignored)
-results/                    tables from `books report` (gitignored)
 ```
 
 ## Development
@@ -201,4 +199,4 @@ After a recalibration, `score.rescore()` updates scores in seconds from saved ra
 - **Arabic lexicons & frequency lists:** SAMER Readability Lexicon (MIT repo / NYU research-only), CAMeL CA & MSA Frequency Lists v1.0 (CC BY-SA 4.0)
 - **Benchmarks:** OneStopEnglish (CC BY-SA 4.0), UniversalCEFR (Cambridge Exams / ELG — per source licences), DARES 2.0, Khallaf & Sharoff GLOSS, AraEyebility, Hindawi E-Book Corpus, OpenITI
 
-Only the fitted numbers in `book_difficulty/weights.json` are stored in git. Downloaded corpora, lexicons, books and the scored-book database (`data/library.db`) stay in `data/` (books in `data/books/`), generated reports in `results/`, and your ratings and test results in `personal/`; none of these folders are in git.
+Only the fitted numbers in `book_difficulty/weights.json` are stored in git. Downloaded corpora, lexicons, books and the scored-book database (`data/library.db`) stay in `data/` (books in `data/books/`), and your ratings and test results in `personal/`; none of these folders are in git.

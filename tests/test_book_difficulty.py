@@ -506,29 +506,6 @@ def test_titles_drop_download_clutter():
         assert cli._title({"name": name}) == clean
 
 
-def test_report_writes_one_table_per_language(tmp_path, monkeypatch):
-    lib = {"e": {**_book(30), "path": "e", "name": "Easy Book", "dims": {"vocabulary": 30, "syntax": 30, "variety": 10},
-                 "raw": {"n98": 5000, "words": 1000}, "sections": [{"title": "Ch 1", "score": 31}]},
-           "a": {**_book(60, lang="ar"), "path": "a", "name": "كتاب", "dims": {"vocabulary": 60, "syntax": 60},
-                 "raw": {"n98": 5000, "words": 2000, "voweled": 0.1, "dialect": None}, "sections": []}}
-    monkeypatch.setattr(cli, "LIBRARY", tmp_path / "library.db")
-    monkeypatch.setattr(cli, "RATINGS", tmp_path / "ratings.json")
-    monkeypatch.setattr(cli, "TESTS", tmp_path / "tests.json")
-    store.save_all(tmp_path / "library.db", lib.values())
-    (tmp_path / "ratings.json").write_text(json.dumps({"e": {"rating": 50, "date": "2026-01-01"}}))
-    cli.main(["report", str(tmp_path / "out")])
-    en, ar = (tmp_path / "out" / "english-books.md").read_text(), (tmp_path / "out" / "arabic-books.md").read_text()
-    assert "level is **30**" in en and "| Easy Book |" in en
-    assert "No Arabic level yet" in ar and "| كتاب |" in ar and "10%" in ar
-    shelf = tmp_path / "shelf"
-    shelf.mkdir()
-    lib["a"]["path"] = str((shelf / "a.epub").resolve())
-    (tmp_path / "library.db").unlink()
-    store.save_all(tmp_path / "library.db", [lib["a"], lib["e"]])
-    cli.main(["report", str(tmp_path / "only"), "--books", str(shelf)])
-    assert not (tmp_path / "only" / "english-books.md").exists()  # the rated English book isn't on this shelf
-
-
 def test_store_round_trips_books_and_sections(tmp_path):
     en = {"path": "/b/en.epub", "name": "En", "lang": "en", "stamp": "v6:1:2", "calibration": "abc", "score": 41.5,
           "dims": {"vocabulary": 40.0, "word_load": 55.5}, "raw": {"words": 1200, "bits": 7.25},

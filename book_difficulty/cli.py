@@ -5,8 +5,6 @@
   books next [FOLDER]          score every book in FOLDER (default: data/books/) and list the good stretches
   books level                  show your level per language and the books you rated
   books test en|ar             5-minute vocabulary test: a starting level before you've rated anything
-  books report [FOLDER]        write one results table per language (default: results/);
-                               --books DIR limits it to the books in DIR
 """
 import argparse
 import datetime
@@ -217,86 +215,12 @@ def cmd_test(args) -> None:
     print(f"\nYou know roughly {size:,.0f} {LANG_NAMES[args.lang]} words. Your level is now {lvl:.0f}.")
 
 
-REPORT_NOTES = {
-    "en": ("Translations are scored as the English text, not the original. Vocabulary uses content-word rarity, "
-           "polysyllables and word prevalence; word load uses age of acquisition and concreteness; readability "
-           "uses the ReadABERT CEFR sentence model."),
-    "ar": ("Vocabulary uses content-word SAMER levels and hard/unknown-word share. Sentences are split without "
-           "relying on punctuation (ARASEG), register combines dialect and Classical Arabic frequency contrast, "
-           "and readability uses CAMeL Lab's BAREC sentence model."),
-}
-
-
 def _title(book: dict) -> str:
     """The book's file name without download-site tags ("(Z-Library)", "- libgen.li", "(z-lib.org)"),
     empty "(—)" and copy markers ("(1)"), and with underscores as spaces."""
     name = book["name"].replace("_", " ")
     name = re.sub(r"\s*\([^()]*\b(?:z-?lib|libgen|1lib)[^()]*\)|\s*-\s*libgen\.\w+|\s*\((?:—|-|\d)\)", "", name, flags=re.I)
     return " ".join(name.split())
-
-
-def _report_table(lang: str, library: dict, ratings: dict, tests: dict, hide: set = frozenset()) -> tuple[str, int] | None:
-    """`hide`: books that set your level but aren't listed (rated books outside the folder being reported)."""
-    books = sorted((b for b in library.values() if b["lang"] == lang and b["path"] not in hide), key=lambda b: b["score"])
-    if not books:
-        return None
-    name, weights = LANG_NAMES[lang], score.config(lang)["weights"]
-    lvl = reader.level(lang, ratings, library, tests)
-    counted = [d for d in DIM_ORDER if d != "length" and d in weights and any(d in b["dims"] for b in books)]
-    rated = [b for b in library.values() if b["lang"] == lang and b["path"] in ratings]
-    lines = [f"# {name} book scores", ""]
-    if lvl is None:
-        lines += [f"{len(books)} {name} books. **No {name} level yet**, so there are no verdicts: rate a finished "
-                  f"{name} book (`books finished FILE RATING`) or take the test (`books test {lang}`).", ""]
-    else:
-        anchor = "; ".join(f"*{_title(b)}* rated {ratings[b['path']]['rating']}" for b in rated) or "your vocabulary test"
-        stretch = [_title(b) for b in books if b["path"] not in ratings
-                   and reader.verdict(reader.predicted_feel(b, ratings, library, tests)[0]).startswith("slightly")]
-        lines += [f"{len(books)} {name} books. Your {name} level is **{lvl:.0f}** (from {anchor}).", "",
-                  f"**Stretch books now (5–15 points above your level):** {', '.join(stretch) or 'none in this list'}.", ""]
-    lines += ["Scores are 0–100, higher = harder. Book score weights: "
-              + ", ".join(f"{d} {weights[d]:.2f}" for d in sorted(counted, key=lambda d: -weights[d]))
-              + f", length {score.LENGTH_WEIGHT:.2f}. "
-              "\"Should feel\" is the predicted rating for you (50 = just right). " + REPORT_NOTES[lang], ""]
-    head = ["#", "Book", "Score", "Verdict for you", "Should feel"] + [d.replace("_", " ").capitalize() for d in counted] \
-        + (["Voweled", "Dialect"] if lang == "ar" else []) + ["Words", "Hardest part"]
-    lines += ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
-    for i, b in enumerate(books, 1):
-        feel = reader.predicted_feel(b, ratings, library, tests)
-        if b["path"] in ratings:
-            verdict = f"*rated {ratings[b['path']]['rating']}*"
-        elif feel:
-            verdict = reader.verdict(feel[0])
-            verdict = f"**{verdict}**" if verdict.startswith("slightly") else verdict
-        else:
-            verdict = "–"
-        hard = max(b["sections"], key=lambda s: s["score"]) if b["sections"] else None
-        cells = [str(i), _title(b), f"{b['score']:.1f}", verdict, f"{feel[0]:.0f}" if feel else "–"]
-        cells += [f"{b['dims'][d]:.0f}" if d in b["dims"] else "–" for d in counted]
-        if lang == "ar":
-            dialect = b["raw"].get("dialect")
-            cells += [f"{100 * b['raw']['voweled']:.0f}%", "–" if dialect is None else f"{100 * dialect:.0f}%"]
-        cells += [f"{b['raw']['words']:,}", f"{hard['title'][:40]} ({hard['score']:.0f})" if hard else "–"]
-        lines.append("| " + " | ".join(c.replace("|", "/") for c in cells) + " |")
-    return "\n".join(lines) + "\n", len(books)
-
-
-def cmd_report(args) -> None:
-    library, ratings, tests = _load(LIBRARY), _load(RATINGS), _load(TESTS)
-    if args.books:  # only the books in one folder; the level still comes from all your ratings
-        shelf = {str(p.resolve()) for p in args.books.iterdir()}
-        library = {k: v for k, v in library.items() if k in shelf or k in ratings}
-        ratings_only = {k for k in library if k not in shelf}
-    else:
-        ratings_only = set()
-    args.folder.mkdir(parents=True, exist_ok=True)
-    for lang, name in LANG_NAMES.items():
-        found = _report_table(lang, library, ratings, tests, hide=ratings_only)
-        if found:
-            table, count = found
-            out = args.folder / f"{name.lower()}-books.md"
-            out.write_text(table, encoding="utf-8")
-            print(f"wrote {out} ({count} books)")
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -316,10 +240,6 @@ def main(argv: list[str] | None = None) -> None:
     s = sub.add_parser("test", help="vocabulary test for a starting level")
     s.add_argument("lang", choices=list(LANG_NAMES))
     s.set_defaults(func=cmd_test)
-    s = sub.add_parser("report", help="write one results table per language")
-    s.add_argument("folder", type=Path, nargs="?", default=ROOT / "results")
-    s.add_argument("--books", type=Path, help="only list the books in this folder")
-    s.set_defaults(func=cmd_report)
     args = p.parse_args(argv)
     if getattr(args, "file", None) and not args.file.exists():
         sys.exit(f"No such file: {args.file}")

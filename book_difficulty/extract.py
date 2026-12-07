@@ -7,6 +7,11 @@ import zipfile
 from pathlib import Path
 
 SUPPORTED = (".txt", ".epub", ".pdf", ".mobi", ".azw", ".azw3")
+PG_START = re.compile(r"(?im)^\*{3}\s*START OF (?:THIS|THE) PROJECT GUTENBERG[^\n]*\*{3}\s*$")
+PG_END = re.compile(
+    r"(?im)^(?:\*{3}\s*END OF (?:THIS|THE) PROJECT GUTENBERG[^\n]*\*{3}|End of (?:the )?Project Gutenberg[^\n]*)\s*$"
+)
+ILLUSTRATION = re.compile(r"(?im)^[ \t]*\[Illustration[^\]]*\][ \t]*$")
 # EPUB sections that aren't the book itself: they'd skew the score and show up as "hardest part"
 NOT_THE_BOOK = re.compile(
     r"^(acknowledg|copyright|about the author|also by|other books by|contents|table of contents|"
@@ -35,13 +40,24 @@ HEADING = re.compile(
 )
 
 
+def _clean_txt(text: str) -> str:
+    """Drop standard Project Gutenberg framing in the outer quarters and illustration placeholders."""
+    start = PG_START.search(text)
+    if start and start.start() < len(text) // 4:
+        text = text[start.end():]
+    ends = list(PG_END.finditer(text))
+    if ends and ends[-1].end() > len(text) * 3 // 4:
+        text = text[:ends[-1].start()]
+    return ILLUSTRATION.sub("", text)
+
+
 def read_chapters(path: Path) -> list[tuple[str, str]]:
     """(title, text) per chapter, in reading order."""
     ext = path.suffix.lower()
     if ext == ".epub":
         parts = _epub_parts(path)
     elif ext == ".txt":
-        parts = _split_headings(path.read_text(encoding="utf-8", errors="ignore"))
+        parts = _split_headings(_clean_txt(path.read_text(encoding="utf-8", errors="ignore")))
     elif ext in (".mobi", ".azw", ".azw3"):
         parts = _mobi_parts(path)
     elif ext == ".pdf":

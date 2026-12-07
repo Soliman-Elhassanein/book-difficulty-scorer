@@ -33,19 +33,27 @@ BAREC_URL = "https://huggingface.co/datasets/CAMeL-Lab/BAREC-Corpus-v1.0/resolve
 # direction, and every dimension keeps at least MIN_WEIGHT of the book score: the score has to reflect
 # all of them, and a corpus quirk is a reason to fix the data, not to drop a dimension.
 DIRECTION = {"mtld": 1, "sentence_len": 1, "sent_len_p90": 1, "depth": 1, "overlap": -1, "conn": -1, "bits": 1,
+             "zipf_cont": 1, "poly_3syl": 1, "prev_hard": 1, "aoa": 1, "aoa_p90": 1, "abstract": 1,
+             "noun_mods": 1, "passive": 1, "readabert": 1, "readabert_p90": 1,
              "clitics": 1, "bplural": 1, "ambig": 1, "dialect": 1, "classical": 1, "samer": 1, "samer_hard": 1,
              "barec": 1, "barec_p90": 1}
 MIN_WEIGHT = 0.05  # each dimension's smallest share of the book score (held-out cost: English r 0.606 -> 0.595)
-MAX_NEURAL_WEIGHT = 0.30  # cap BAREC neural readability so the 8 interpretable dimensions keep >= 70%
+MAX_NEURAL_WEIGHT = 0.30  # cap neural readability so the interpretable dimensions keep >= 70%
 LOW_PCT, HIGH_PCT = 2, 98  # a measure's 2nd percentile maps to 0 (or 100 if reversed), 98th to the other end;
+# English uses 1st/99th so classic books don't saturate predictably at 100 while fitting remains balanced
+EN_LOW_PCT, EN_HIGH_PCT = 1, 99
 # narrower (10/90) made most classic novels hit 100 on predictability, so books stopped being told apart
 # Vocabulary size and length depend on how long the text is, so passage percentiles don't transfer to
 # books. English anchors come from 7 Project Gutenberg books (Peter Rabbit 1k words to Kant 209k);
 # Arabic ones from BAREC documents joined into book-length texts per source (see _arabic_books).
 EN_BOOK_ANCHORS = {"n95": [math.log10(4000), math.log10(30000)], "words": [math.log10(2000), math.log10(250000)]}
-FIT_DIMS = ["vocabulary", "variety", "syntax", "cohesion", "predictability", "morphology", "tashkeel", "register"]
-RATE_MEASURES = ["mtld", "sentence_len", "sent_len_p90", "depth", "overlap", "conn", "bits", "clitics", "bplural",
-                 "ambig", "dialect", "classical", "samer", "samer_hard", "barec", "barec_p90"]
+FIT_DIMS = ["vocabulary", "word_load", "variety", "syntax", "cohesion", "predictability",
+            "morphology", "tashkeel", "register"]
+RATE_MEASURES = ["mtld", "sentence_len", "sent_len_p90", "depth", "overlap", "conn", "bits",
+                 "zipf_cont", "poly_3syl", "prev_hard", "aoa", "aoa_p90", "abstract",
+                 "noun_mods", "passive", "readabert", "readabert_p90",
+                 "clitics", "bplural", "ambig", "dialect", "classical", "samer", "samer_hard",
+                 "barec", "barec_p90"]
 # Non-prose or artifact-heavy BAREC sources excluded from prose calibration (multiple-choice ArabicMMLU,
 # voweled scripture, poetry, children's songs, voweled WikiNews).
 BAREC_EXCLUDE = {
@@ -71,7 +79,7 @@ def _items(lang: str) -> list[dict]:
         df = pd.read_excel(_download(CLEAR_URL, "clear.xlsx"))
         rng = random.Random(7)
         return [{"id": str(r.ID), "text": r.Excerpt, "target": -float(r.BT_easiness),
-                 "split": "test" if rng.random() < 0.2 else "train"} for r in df.itertuples()]
+                 "categ": str(r.Categ), "split": "test" if rng.random() < 0.2 else "train"} for r in df.itertuples()]
     frames = [pd.read_parquet(_download(BAREC_URL.format(s), f"barec-{s}.parquet")).assign(split=s)
               for s in ("train", "dev", "test")]
     df = pd.concat(frames)
@@ -101,8 +109,8 @@ def _measure_all(lang: str, items: list[dict], workers: int = 1) -> dict:
     import multiprocessing as mp
 
     import torch
-    if lang == "ar" and workers > 2 and torch.cuda.is_available():
-        print("  ar: capping GPU workers to 2 to avoid CUDA memory contention")
+    if workers > 2 and torch.cuda.is_available():
+        print(f"  {lang}: capping GPU workers to 2 to avoid CUDA memory contention")
         workers = 2
     path = CACHE / f"measures-{lang}-v{score.VERSION[lang]}.json"
     CACHE.mkdir(parents=True, exist_ok=True)
@@ -138,7 +146,8 @@ def _arabic_books(items: list[dict], split: str | None) -> list[dict]:
     return books
 
 
-def _anchors(lang: str, rows: list[tuple[dict, float]]) -> dict:
+def _anchors(lang: str, rows: list[tuple[dict, float]],
+             low_pct: float = LOW_PCT, high_pct: float = HIGH_PCT) -> dict:
     anchors = {}
     for m in RATE_MEASURES:
         vals = [(r[m], t) for r, t in rows if r.get(m) is not None]
@@ -147,7 +156,7 @@ def _anchors(lang: str, rows: list[tuple[dict, float]]) -> dict:
         xs = [v for v, _ in vals]
         rho = spearmanr(xs, [t for _, t in vals]).statistic
         anchors.setdefault("_direction", {})[m] = round(float(rho), 3)
-        lo, hi = np.percentile(xs, [LOW_PCT, HIGH_PCT])
+        lo, hi = np.percentile(xs, [low_pct, high_pct])
         if hi == lo:  # a constant can't be scored
             continue
         # orient so 100 = harder, following the research direction rather than this corpus
@@ -186,10 +195,12 @@ def _floored_weights(X: np.ndarray, y: np.ndarray, min_weight: float = MIN_WEIGH
     return u / u.sum()
 
 
-def _evaluate(lang: str, rows: list[tuple[dict, float]], cfg: dict) -> dict:
+def _evaluate(lang: str, rows: list[tuple[dict, float]], cfg: dict, neural: bool = True) -> dict:
     preds, ys, per_dim = [], [], {}
     for raw, t in rows:
         dims = score.dimensions_from_anchors(raw, lang, cfg["anchors"])
+        if not neural:
+            dims.pop("readability", None)
         for d, val in dims.items():
             per_dim.setdefault(d, []).append((val, t))
         used = {k: v for k, v in cfg["weights"].items() if k in dims and v > 0}
@@ -236,6 +247,27 @@ def _neural_blend(lang: str, dev_rows: list[tuple[dict, float]], anchors: dict, 
     return round(float(max(MIN_WEIGHT, min(MAX_NEURAL_WEIGHT, z[1] / z.sum()))), 4)
 
 
+def _genre_bias(items: list[dict], measures: dict, cfg: dict) -> float | None:
+    """Mean standardized residual (pred_z - target_z) on Info minus Lit (0 = unbiased)."""
+    scored = []
+    for it in items:
+        raw = measures.get(it["id"])
+        if not raw or not it.get("categ"):
+            continue
+        dims = score.dimensions_from_anchors(raw, "en", cfg["anchors"])
+        used = {k: v for k, v in cfg["weights"].items() if k in dims and v > 0}
+        if used:
+            scored.append((sum(dims[k] * v for k, v in used.items()) / sum(used.values()), it["target"], it["categ"]))
+    if len(scored) < 20:
+        return None
+    preds = np.array([p for p, _, _ in scored])
+    ys = np.array([y for _, y, _ in scored])
+    res = (preds - preds.mean()) / (preds.std() or 1.0) - (ys - ys.mean()) / (ys.std() or 1.0)
+    info_r = [float(r) for r, (_, _, c) in zip(res, scored) if c == "Info"]
+    lit_r = [float(r) for r, (_, _, c) in zip(res, scored) if c == "Lit"]
+    return round(statistics.fmean(info_r) - statistics.fmean(lit_r), 3) if info_r and lit_r else None
+
+
 def calibrate(lang: str, limit: int | None = None, workers: int = 1) -> dict:
     items = _items(lang)
     if limit:  # quick smoke test on a random subset
@@ -243,16 +275,34 @@ def calibrate(lang: str, limit: int | None = None, workers: int = 1) -> dict:
     print(f"{lang}: {len(items)} texts")
     measures = _measure_all(lang, items, workers)
     if lang == "en":
-        rows = {s: [(measures[it["id"]], it["target"]) for it in items if it["split"] == s and measures.get(it["id"])]
-                for s in ("train", "test")}
-        anchors = _anchors(lang, rows["train"])
+        by_split = {s: [it for it in items if it["split"] == s and measures.get(it["id"])] for s in ("train", "test")}
+        rows = {s: [(measures[it["id"]], it["target"]) for it in its] for s, its in by_split.items()}
+        anchors = _anchors(lang, rows["train"], EN_LOW_PCT, EN_HIGH_PCT)
         direction = anchors.pop("_direction", {})
         conflicts = anchors.pop("_conflicts", [])
         anchors.update(EN_BOOK_ANCHORS)
-        weights = _fit(lang, rows["train"], anchors)
+        split_rng = random.Random(11)
+        dev_mask = [split_rng.random() < 0.2 for _ in rows["train"]]
+        inner_train = [r for r, is_dev in zip(rows["train"], dev_mask) if not is_dev]
+        inner_dev = [r for r, is_dev in zip(rows["train"], dev_mask) if is_dev]
+        interp_w = _fit(lang, inner_train or rows["train"], anchors)
+        w_neural = _neural_blend(lang, inner_dev, anchors, interp_w)
+        scaled_w = _fit(lang, rows["train"], anchors, min_weight=MIN_WEIGHT / (1.0 - w_neural))
+        weights = {k: round(float(v * (1.0 - w_neural)), 4) for k, v in scaled_w.items()}
+        weights["readability"] = round(float(1.0 - sum(weights.values())), 4)
         cfg = {"anchors": anchors, "weights": weights}
-        fit = {"train": _evaluate(lang, rows["train"], cfg), "test": _evaluate(lang, rows["test"], cfg),
-               "direction_rho": direction, "against_research_direction": conflicts}
+        info_rows = [(measures[it["id"]], it["target"]) for it in by_split["test"] if it.get("categ") == "Info"]
+        lit_rows = [(measures[it["id"]], it["target"]) for it in by_split["test"] if it.get("categ") == "Lit"]
+        fit = {
+            "train": _evaluate(lang, rows["train"], cfg),
+            "test": _evaluate(lang, rows["test"], cfg),
+            "test_no_neural": _evaluate(lang, rows["test"], cfg, neural=False),
+            "test_info": _evaluate(lang, info_rows, cfg),
+            "test_lit": _evaluate(lang, lit_rows, cfg),
+            "info_lit_bias_sd": _genre_bias(by_split["test"], measures, cfg),
+            "direction_rho": direction,
+            "against_research_direction": conflicts,
+        }
         cfg["fit"] = fit
         return cfg
 

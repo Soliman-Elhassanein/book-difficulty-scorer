@@ -26,9 +26,11 @@ def _is_test_word(word: str, lang: str) -> bool:
     if lang == "en":
         if not (word.isascii() and word.isalpha() and word.islower()):
             return False
-        from .english import _nlp
+        from .english import _nlp, prevalence_norms
+        if word not in prevalence_norms():
+            return False
         tok = _nlp()(word)[0]
-        return tok.pos_ in {"NOUN", "VERB", "ADJ", "ADV"} and not tok.is_stop and tok.lemma_.lower() == word
+        return tok.pos_ in {"NOUN", "VERB", "ADJ", "ADV"} and not tok.is_stop and not tok.ent_type_ and tok.lemma_.lower() == word
     from .arabic import ARABIC_WORD, _tools
     if not ARABIC_WORD.fullmatch(word):
         return False

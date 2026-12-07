@@ -1,0 +1,276 @@
+"""English benchmark: does the book score rank texts in the same order as learners and teachers do?
+
+  uv run python -m book_difficulty.benchmark_en                                   # score with weights.json
+  uv run python -m book_difficulty.benchmark_en --compare data/benchmark/weights-en-v5.json
+
+Four sets, each with its own difficulty label (the truth), compared with our book score (the model):
+
+  onestop     OneStopEnglish parallel news articles (Elementary / Intermediate / Advanced, same content)
+  cambridge   331 Cambridge exam reading passages (UniversalCEFR, A2-C2)
+  elg         300 balanced UniversalCEFR English passages across heterogeneous sources (A1-C2)
+  clear_test  988 held-out CLEAR passages with Info vs Lit category bias breakdown
+
+Sources download to data/benchmark/src/ on first run; texts are measured once and cached in
+data/benchmark/, so scoring with new weights is instant.
+"""
+import argparse
+import csv
+import json
+import multiprocessing as mp
+import random
+import re
+import statistics
+import urllib.request
+import zipfile
+from pathlib import Path
+
+from . import benchmark, calibrate, pipeline, score
+
+ROOT = Path(__file__).resolve().parent.parent
+DIR = ROOT / "data" / "benchmark"
+SRC = DIR / "src"
+SOURCES = {
+    "onestop.zip": "https://github.com/nishkalavallabhi/OneStopEnglishCorpus/archive/refs/heads/master.zip",
+    "cambridge_exams.json": "https://huggingface.co/datasets/UniversalCEFR/cambridge_exams_en/resolve/main/cambridge_exams.json",
+    "elg_cefr_en.json": "https://huggingface.co/datasets/UniversalCEFR/elg_cefr_en/resolve/main/elg-cefr-en.json",
+}
+CEFR = {"A1": 1.0, "A1+": 1.5, "A2": 2.0, "A2+": 2.5, "B1": 3.0, "B1+": 3.5, "B2": 4.0, "B2+": 4.5, "C1": 5.0, "C2": 6.0}
+ONESTOP_LEVELS = [("Ele-Txt/", "ele", 1.0), ("Int-Txt/Int-Txt/", "int", 2.0), ("Adv-Txt/", "adv", 3.0)]
+ONESTOP_HEADER = re.compile(r"^(?:elementary|intermediate|advanced)\s*$", re.IGNORECASE)
+ELG_MAX = 300
+
+
+def _get(name: str) -> Path:
+    path = SRC / name
+    if not path.exists():
+        SRC.mkdir(parents=True, exist_ok=True)
+        print(f"downloading {name} ...")
+        tmp = path.with_suffix(".tmp")
+        req = urllib.request.Request(SOURCES[name], headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=60) as r:
+            tmp.write_bytes(r.read())
+        tmp.replace(path)
+    return path
+
+
+def _onestop() -> list[dict]:
+    """OneStopEnglish matched articles across Elementary, Intermediate, and Advanced."""
+    by_folder: dict[str, dict[str, str]] = {f: {} for f, _, _ in ONESTOP_LEVELS}
+    with zipfile.ZipFile(_get("onestop.zip")) as z:
+        for member in z.namelist():
+            for folder, tag, _ in ONESTOP_LEVELS:
+                marker = f"/Texts-SeparatedByReadingLevel/{folder}"
+                if member.lower().endswith(".txt") and member.partition(marker)[2] and "/" not in member.partition(marker)[2]:
+                    fname = member.rsplit("/", 1)[-1]
+                    stem = re.sub(rf"-{tag}\.txt$", "", fname, flags=re.IGNORECASE)
+                    by_folder[folder][stem.lower()] = member
+        common = sorted(set.intersection(*(set(m) for m in by_folder.values())))
+        out = []
+        for key in common:
+            for folder, tag, lvl in ONESTOP_LEVELS:
+                raw = z.read(by_folder[folder][key]).decode("utf-8", errors="ignore").lstrip("\ufeff")
+                lines = raw.splitlines()
+                if lines and ONESTOP_HEADER.match(lines[0].strip()):
+                    lines = lines[1:]
+                out.append({
+                    "id": f"onestop:{key}:{tag}",
+                    "text": "\n".join(lines).strip(),
+                    "label": lvl,
+                    "group": key,
+                    "title": key,
+                })
+    return out
+
+
+def _cambridge() -> list[dict]:
+    rows = json.loads(_get("cambridge_exams.json").read_text(encoding="utf-8"))
+    out = []
+    for i, r in enumerate(rows):
+        lvl = CEFR.get(r.get("cefr_level", ""))
+        text = r.get("text", "")
+        if lvl is not None and len(text.split()) >= 20:
+            out.append({"id": f"cambridge:{i}", "text": text, "label": lvl, "title": str(r.get("title", ""))[:40]})
+    return out
+
+
+def _elg() -> list[dict]:
+    rows = json.loads(_get("elg_cefr_en.json").read_text(encoding="utf-8"))
+    eligible = []
+    for i, r in enumerate(rows):
+        lvl = CEFR.get(r.get("cefr_level", ""))
+        text = r.get("text", "")
+        if lvl is not None and len(text.split()) >= 80:
+            eligible.append((lvl, i, r))
+    eligible.sort(key=lambda x: (x[0], x[1]))
+    if len(eligible) > ELG_MAX:
+        idx = [round(k * (len(eligible) - 1) / (ELG_MAX - 1)) for k in range(ELG_MAX)]
+        eligible = [eligible[k] for k in idx]
+    return [{"id": f"elg:{i}", "text": r["text"], "label": lvl, "title": str(r.get("title", ""))[:40]}
+            for lvl, i, r in eligible]
+
+
+def _clear_test() -> list[dict]:
+    import pandas as pd
+    df = pd.read_excel(calibrate._download(calibrate.CLEAR_URL, "clear.xlsx"))
+    rng = random.Random(7)
+    out = []
+    for r in df.itertuples():
+        if rng.random() < 0.2:
+            out.append({
+                "id": f"clear:{r.ID}",
+                "clear_id": str(r.ID),
+                "text": r.Excerpt,
+                "label": -float(r.BT_easiness),
+                "categ": str(r.Categ),
+                "title": str(r.Title)[:40],
+            })
+    return out
+
+
+SETS = {"onestop": _onestop, "cambridge": _cambridge, "elg": _elg, "clear_test": _clear_test}
+
+
+def _measure(item: dict):
+    import torch
+    torch.set_num_threads(2)
+    try:
+        raw = score.raw_measures(pipeline.sentences([("", item["text"])], "en"))
+        return item["id"], {k: v for k, v in raw.items() if k != "coverage"}
+    except ValueError:
+        return item["id"], None
+
+
+def measure(items: list[dict], workers: int) -> dict:
+    import torch
+    if workers > 2 and torch.cuda.is_available():
+        workers = 2
+    DIR.mkdir(parents=True, exist_ok=True)
+    path = DIR / f"measures-en-v{score.VERSION['en']}.json"
+    done = json.loads(path.read_text()) if path.exists() else {}
+    cal_path = calibrate.CACHE / f"measures-en-v{score.VERSION['en']}.json"
+    if cal_path.exists():
+        cal = json.loads(cal_path.read_text())
+        for it in items:
+            if it["id"] not in done and "clear_id" in it and it["clear_id"] in cal:
+                done[it["id"]] = cal[it["clear_id"]]
+    todo = [it for it in items if it["id"] not in done]
+    if todo:
+        print(f"measuring {len(todo)} texts with {workers} workers ...")
+        pool = mp.get_context("spawn").Pool(workers) if workers > 1 else None
+        try:
+            results = pool.imap_unordered(_measure, todo) if pool else map(_measure, todo)
+            for i, (key, raw) in enumerate(results, 1):
+                done[key] = raw
+                if i % 50 == 0 or i == len(todo):
+                    print(f"  {i}/{len(todo)}")
+                    path.write_text(json.dumps(done, ensure_ascii=False))
+        finally:
+            if pool:
+                pool.close()
+                pool.join()
+    return done
+
+
+def book_score(raw: dict, cfg: dict, length: bool = True, neural: bool = True) -> float:
+    """Book score from raw measures under one English calibration (supports v5 and v6)."""
+    anchors = cfg["anchors"]
+    mapping = score.dimension_measures("en") if "zipf_cont" in anchors else score.DIMENSIONS
+    dims = score.dimensions_from_anchors(raw, "en", anchors, mapping)
+    if not neural:
+        dims.pop("readability", None)
+    weights = {**cfg["weights"], "length": score.LENGTH_WEIGHT if length else 0}
+    used = {k: w for k, w in weights.items() if k in dims and w > 0}
+    return sum(dims[k] * w for k, w in used.items()) / sum(used.values())
+
+
+TRUTH = {
+    "onestop": ("level within same news article (1=Elementary, 2=Intermediate, 3=Advanced)",
+                lambda x: {1: "Elementary", 2: "Intermediate", 3: "Advanced"}[round(x)]),
+    "cambridge": ("CEFR level (Cambridge exams, 2=A2 .. 6=C2)", lambda x: f"CEFR {x:g}"),
+    "elg": ("CEFR level (UniversalCEFR ELG, 1=A1 .. 6=C2)", lambda x: f"CEFR {x:g}"),
+    "clear_test": ("CLEAR BT difficulty (-BT_easiness, quartile)", lambda x: f"bin {int(max(0, min(4, (x + 1.5) // 0.9)))}"),
+}
+
+
+def main() -> None:
+    import numpy as np
+    import torch
+    from scipy.stats import pearsonr
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--compare", type=Path, help="an older weights.json to score the same texts with")
+    p.add_argument("--sets", nargs="+", choices=list(SETS), default=list(SETS))
+    p.add_argument("--workers", type=int, default=1 if torch.cuda.is_available() else 6)
+    args = p.parse_args()
+    items = {name: SETS[name]() for name in args.sets}
+    raws = measure([it for its in items.values() for it in its], args.workers)
+    configs = {"now": score.config("en")}
+    if args.compare:
+        configs = {"before": json.loads(args.compare.read_text(encoding="utf-8"))["en"], **configs}
+    models = {
+        "sentence length only": lambda raw: raw["sentence_len"],
+        **{f"model {c}": (lambda raw, cfg=cfg: book_score(raw, cfg)) for c, cfg in configs.items()},
+        "model now (no neural)": lambda raw: book_score(raw, configs["now"], neural=False),
+        "model now, without length": lambda raw: book_score(raw, configs["now"], length=False),
+    }
+    names = list(models)
+    summary = [
+        "# English benchmark: truth vs model", "",
+        "Truth is each text's human label. **Pairs in order**: share of pairs with different truth labels ranked "
+        "in the same order (50% = coin toss, 100% = perfect; within-article for OneStopEnglish). "
+        "**rho**: Spearman rank correlation.", "",
+        "| Set | Texts | " + " | ".join(f"{m}: pairs in order / rho" for m in names) + " |",
+        "|---|---|" + "---|" * len(names),
+    ]
+    details, rows = [], []
+    for name, its in items.items():
+        scored = [it for it in its if raws.get(it["id"])]
+        truth = [it["label"] for it in scored]
+        groups = [it["group"] for it in scored] if scored and "group" in scored[0] else None
+        preds = {m: [f(raws[it["id"]]) for it in scored] for m, f in models.items()}
+        summary.append(f"| {name} | {len(scored)} | " + " | ".join(
+            f"{benchmark.pair_accuracy(preds[m], truth, groups):.0%} / {benchmark._rho(preds[m], truth, groups):+.2f}"
+            for m in names) + " |")
+        label, group_fn = TRUTH[name]
+        model_names = [m for m in names if m.startswith("model")]
+        details += [f"## {name}: truth = {label}", "",
+                    "| Truth | Texts | " + " | ".join(f"mean score, {m}" for m in model_names) + " |",
+                    "|---|---|" + "---|" * len(model_names)]
+        by_truth: dict[str, list[int]] = {}
+        for i, it in enumerate(scored):
+            by_truth.setdefault(group_fn(it["label"]), []).append(i)
+        for g, idx in sorted(by_truth.items(), key=lambda kv: statistics.fmean(truth[i] for i in kv[1])):
+            details.append(f"| {g} | {len(idx)} | " + " | ".join(
+                f"{statistics.fmean(preds[m][i] for i in idx):.1f}" for m in model_names) + " |")
+        details.append("")
+        if groups:
+            overall = [f"{m}: {benchmark.pair_accuracy(preds[m], truth):.0%} / {benchmark._rho(preds[m], truth, None):+.2f}"
+                       for m in names]
+            details += ["Across all articles (ungrouped): " + ", ".join(overall) + ".", ""]
+        if name == "clear_test":
+            details += ["Pearson r / Info-Lit bias (pred_z - target_z):", ""]
+            ys = np.array(truth)
+            yz = (ys - ys.mean()) / (ys.std() or 1.0)
+            is_info = np.array([it.get("categ") == "Info" for it in scored])
+            is_lit = np.array([it.get("categ") == "Lit" for it in scored])
+            for m in names:
+                pv = np.array(preds[m])
+                pz = (pv - pv.mean()) / (pv.std() or 1.0)
+                bias = float((pz - yz)[is_info].mean() - (pz - yz)[is_lit].mean())
+                r = float(pearsonr(pv, ys).statistic)
+                details.append(f"- {m}: r = {r:+.3f}, Info bias = {bias:+.3f} SD")
+            details.append("")
+        for i, it in enumerate(scored):
+            rows.append({"set": name, "id": it["id"], "title": it.get("title", ""), "truth": it["label"],
+                         **{m: round(preds[m][i], 2) for m in names}})
+    report = "\n".join(summary + ["", "If the model is right, the mean score climbs as the truth level rises.", ""] + details)
+    print("\n" + report)
+    (DIR / "report-en.md").write_text(report, encoding="utf-8")
+    with open(DIR / "texts-en.csv", "w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+    print(f"\nwrote {DIR / 'report-en.md'} and {DIR / 'texts-en.csv'}")
+
+
+if __name__ == "__main__":
+    main()

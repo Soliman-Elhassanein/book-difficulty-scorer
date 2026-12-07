@@ -22,10 +22,11 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
 LIBRARY, RATINGS, TESTS = DATA / "library.json", DATA / "ratings.json", DATA / "tests.json"
 LANG_NAMES = {"en": "English", "ar": "Arabic"}
-DIM_ORDER = ["vocabulary", "syntax", "variety", "cohesion", "predictability",
+DIM_ORDER = ["vocabulary", "word_load", "syntax", "variety", "cohesion", "predictability",
              "morphology", "tashkeel", "register", "readability", "length"]
 DIM_NOTES = {
     "vocabulary": "rare words",
+    "word_load": "abstract or late-learned words",
     "syntax": "long or nested sentences",
     "variety": "many different words",
     "cohesion": "ideas loosely linked",
@@ -33,7 +34,7 @@ DIM_NOTES = {
     "morphology": "packed word forms",
     "tashkeel": "unvoweled words with several readings",
     "register": "dialect or classical text",
-    "readability": "sentence difficulty from the BAREC model",
+    "readability": "sentence difficulty from the neural readability model",
     "length": "long book",
 }
 
@@ -116,7 +117,7 @@ def _report(book: dict, ratings: dict, library: dict, tests: dict) -> None:
         if d not in book["dims"]:
             continue
         note = f"  ← biggest factor: {DIM_NOTES[d]}" if d == top else ""
-        print(f"  {d.capitalize():<15}{_bar(book['dims'][d])}  {book['dims'][d]:3.0f}{note}")
+        print(f"  {d.replace('_', ' ').capitalize():<15}{_bar(book['dims'][d])}  {book['dims'][d]:3.0f}{note}")
     if lang == "ar":
         raw = book["raw"]
         print(f"  Voweled words: {100 * raw['voweled']:.0f}%    Dialect (non-MSA) text: "
@@ -214,7 +215,9 @@ def cmd_test(args) -> None:
 
 
 REPORT_NOTES = {
-    "en": "Translations are scored as the English text, not the original.",
+    "en": ("Translations are scored as the English text, not the original. Vocabulary uses content-word rarity, "
+           "polysyllables and word prevalence; word load uses age of acquisition and concreteness; readability "
+           "uses the ReadABERT CEFR sentence model."),
     "ar": ("Vocabulary uses content-word SAMER levels and hard/unknown-word share. Sentences are split without "
            "relying on punctuation (ARASEG), register combines dialect and Classical Arabic frequency contrast, "
            "and readability uses CAMeL Lab's BAREC sentence model."),
@@ -252,7 +255,7 @@ def _report_table(lang: str, library: dict, ratings: dict, tests: dict, hide: se
               + ", ".join(f"{d} {weights[d]:.2f}" for d in sorted(counted, key=lambda d: -weights[d]))
               + f", length {score.LENGTH_WEIGHT:.2f}. "
               "\"Should feel\" is the predicted rating for you (50 = just right). " + REPORT_NOTES[lang], ""]
-    head = ["#", "Book", "Score", "Verdict for you", "Should feel"] + [d.capitalize() for d in counted] \
+    head = ["#", "Book", "Score", "Verdict for you", "Should feel"] + [d.replace("_", " ").capitalize() for d in counted] \
         + (["Voweled", "Dialect"] if lang == "ar" else []) + ["Words", "Hardest part"]
     lines += ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
     for i, b in enumerate(books, 1):

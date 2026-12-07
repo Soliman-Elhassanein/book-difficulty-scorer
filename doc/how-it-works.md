@@ -5,17 +5,17 @@ A guide to the code: what happens between "here is a book" and "this is a good s
 ## The pipeline
 
 ```text
-book file ──extract.py──▶ chapters ──english.py / arabic.py──▶ sentences ──predict.py──▶ + surprise
-                                                                                         │
-            verdict ◀──reader.py── book score + dimensions ◀──score.py── raw measures ◀──┘
-               ▲
-     your ratings (data/ratings.json), vocabulary test (data/tests.json)
+book file ──extract.py──▶ chapters ──english.py / arabic.py (+ segment.py)──▶ sentences ──predict.py──▶ + surprise
+                                                                                                         │
+                               verdict ◀──reader.py── book score + dimensions ◀──score.py── raw measures ◀┘
+                                  ▲
+                        your ratings (data/ratings.json), vocabulary test (data/tests.json)
 ```
 
 1. **Read** the file into `(title, text)` chapters.
-2. **Analyse** each sentence for the book's language: its length, parse depth, the frequency rank of each word, content words, linking words, and for Arabic also clitics, vowels and dialect.
+2. **Analyse** each sentence for its language: length, parse depth, noun modifiers, passives, content-word rarity, psycholinguistic word load (English), morphology/vowels/register (Arabic), linking words, and neural readability (ReadABERT or BAREC).
 3. **Add surprise** per word from a language model, on a spread-out sample of passages.
-4. **Measure** the whole book and each chapter: averages, the vocabulary needed for 95% and 98% coverage, MTLD, and so on.
+4. **Measure** the whole book and each chapter: averages, 90th percentiles, 95%/98% coverage ranks, MTLD, and Jaccard overlap.
 5. **Score**: map each measure to 0–100, average the measures within each dimension, and combine the dimensions by their fitted weights.
 6. **Compare** the book with your level to predict how hard it will feel, and give a verdict.
 
@@ -39,7 +39,7 @@ Steps 1–4 are the slow part, from 20 seconds to a few minutes per book. Their 
 - A section's title is its first line. A bare chapter number joins the line after it ("1" + "The Beginning").
 - A page under 100 words is a title page, so its title names the next section. A numbered or "Chapter" title of the next section's own wins over a part divider.
 
-**Plain text and PDF:** split at headings that `HEADING` matches: "Chapter IV", "Part Twenty-One", "الفصل الثالث" and so on. A table of contents (a run of repeated headings with little text under them) is dropped.
+**Plain text and PDF:** stripped of standard Project Gutenberg framing (`*** START / END OF ... ***`) in the outer quarters and `[Illustration...]` tags on `.txt` files, then split at headings that `HEADING` matches: "Chapter IV", "Part Twenty-One", "الفصل الثالث" and so on. A table of contents (a run of repeated headings with little text under them) is dropped.
 
 **Not the book:**
 
@@ -65,22 +65,11 @@ Both modules return one dict per sentence:
 | `content` | set of noun, verb and adjective lemmas, used for cohesion |
 | `conn` | number of linking words |
 
-**English** uses spaCy (`en_core_web_sm`). A word counts as common if either its lemma or its written form ranks high, because wordfreq ranks written forms and spaCy's lemmas are sometimes off.
+**English** uses spaCy (`en_core_web_sm`), `wordfreq`, and three downloaded psycholinguistic lexicons cached in `data/lexicons/` (Brysbaert concreteness, Kuperman age of acquisition, and Brysbaert word prevalence). Long sentences over 150 words are sliced into bounded segments instead of discarded; proper nouns are filtered from vocabulary counts while keeping ALL-CAPS/title-case ordinary English words (`"COMMONWEALTH"`); contiguous `PERSON` spans become a single `"Tom"` for language-model scoring without mangling places or possessives; and `tareknaous/readabert-en` scores CEFR sentence readability (`readabert`) on up to 600 evenly sampled sentences.
 
-**Arabic** uses CAMeL Tools for lemmas, clitics and broken plurals, and to count each unvoweled word's possible readings. It adds these keys:
+**Arabic** uses CAMeL Tools (`BERTUnfactoredDisambiguator` on GPU with MLE fallback) for lemmas, clitics, broken plurals and context-dependent ambiguity, ARASEG (`segment.py`) for punctuation-free sentence splitting, SAMER readability levels (`samer`, `samer_hard`) cached in `data/lexicons/`, CAMeL's CA-vs-MSA log-likelihood contrast (`ca_msa_llr.tsv`) plus dialect ID for register, and `CAMeL-Lab/readability-arabertv2-d3tok-reg` (`barec`) on sampled sentences. Stanza parses a 400-sentence sample for `depth`.
 
-| Key | Meaning |
-|---|---|
-| `samer` | the SAMER readability level (1–5) of each word's lemma, for the words the lexicon has |
-| `clitics` | number of attached prefixes and suffixes (و، ب، ال، pronouns…) |
-| `bplural` | number of broken plurals |
-| `ambig` | number of unvoweled content words with more than one reading (case endings ignored) |
-| `voweled` | number of words carrying short-vowel marks |
-| `dialect` | `True` / `False` from CAMeL's 26-dialect model, judged on 5-sentence windows, because single sentences were unreliable |
-
-The SAMER lexicon (Al Khalil, Habash & Jiang 2020) is 26,000 lemmas, each rated 1–5 by three language professionals. It downloads to `data/lexicons/` on first use. Its GitHub repo is MIT-licensed, but NYU's own page lists it as research-only, so it stays out of git.
-
-Arabic `depth` comes from Stanza's parser on a sample of 400 sentences, since parsing is slow; the other sentences keep `None`. Arabic text with few full stops is cut into pieces of at most 80 words.
+Long runs are cut at 150 words (English) or 80 words (Arabic).
 
 ### `predict.py`: surprise per word
 
@@ -98,22 +87,22 @@ It divides by words, not model tokens, because per token, long jargon looks easy
 
 | Measure | Meaning | Dimension |
 |---|---|---|
-| `n95` | frequency rank you'd need to know to cover 95% of the running words | vocabulary (English) |
-| `samer` | mean SAMER level of the words, Arabic | vocabulary (Arabic) |
-| `n98` | the same for 98% (used for your vocabulary estimate, not the score) | none |
-| `coverage` | share of words covered at 1k, 2k … 100k known words | none |
+| `zipf_cont`, `poly_3syl`, `prev_hard` | content-word Zipf rarity, 3+ syllable share, <90% known share (English) | vocabulary |
+| `samer`, `samer_hard` | content-word SAMER level (1–5) and hard/OOV share (Arabic) | vocabulary |
+| `aoa`, `aoa_p90`, `abstract` | Kuperman AoA (mean/p90) and reverse Brysbaert concreteness (English) | word_load |
+| `n95`, `n98`, `coverage` | frequency ranks for 95%/98% coverage and bands (coverage / `reader.py`) | none |
 | `mtld` | word variety | variety |
-| `sentence_len` | words per sentence | syntax |
-| `depth` | mean parse depth | syntax |
-| `overlap` | share of neighbouring sentences that share a content word | cohesion |
-| `conn` | linking words per 100 words | cohesion |
+| `sentence_len`, `sent_len_p90`, `depth` | words per sentence (mean/p90), parse depth (+ `noun_mods`, `passive` in EN) | syntax |
+| `overlap`, `conn` | Jaccard content-word overlap between neighbouring sentences; linking words per 100w | cohesion |
 | `bits` | mean surprise per word | predictability |
 | `clitics`, `bplural` | per word, Arabic | morphology |
-| `ambig` | per word, Arabic | tashkeel |
-| `dialect` | share of non-MSA sentences, Arabic | register |
+| `ambig` | context-unvoweled homograph/OOV rate, Arabic | tashkeel |
+| `dialect`, `classical` | non-MSA share and Classical-vs-MSA contrast, Arabic | register |
+| `readabert`, `readabert_p90` | ReadABERT CEFR level (mean/p90, English) | readability |
+| `barec`, `barec_p90` | BAREC sentence readability (mean/p90, Arabic) | readability |
 | `words` | total words | length |
 
-`DIMENSIONS` lists which measures feed which dimension, and `LANG_DIMENSIONS` overrides it per language: Arabic vocabulary is `samer`, because wordfreq ranks barely track Arabic difficulty. Arabic `n95` is still worked out, for coverage and your vocabulary size.
+`DIMENSIONS` lists default measures, and `LANG_DIMENSIONS` overrides language-specific dimensions for both `en` and `ar`. `n95`, `n98`, and `coverage` are always computed for reader-level and lookup coverage estimates.
 
 **Anchors:** each measure is mapped to 0–100 by two anchors in `weights.json`. When the low anchor is larger than the high one, the scale runs backwards: for example, *more* linking words means *easier*. `n95` and `words` are compared on a log scale.
 
@@ -142,7 +131,7 @@ The result is kept between 0 and 100.
 
 The test shows 56 real words (8 from each frequency band, up to rank 64,000) mixed with 20 made-up words.
 
-- **Real words** are base forms of content words, checked with spaCy or CAMeL Tools.
+- **Real words** are base forms of content words, checked with spaCy + Brysbaert prevalence (English, removing names and brands) or CAMeL Tools (Arabic).
 - **Made-up words** are built from the letter patterns of real words, then checked to appear in no word list (and, for Arabic, to get no analysis from the morphological analyzer).
 
 `estimate` corrects each band's hit rate for guessing: *(hits − false alarms) ÷ (1 − false alarms)*. It then adds up the band sizes.
@@ -152,12 +141,14 @@ The test shows 56 real words (8 from each frequency band, up to rank 64,000) mix
 Fits `weights.json` from CLEAR (English) and BAREC (Arabic). The method and results are in [calibration.md](calibration.md). Two design points:
 
 - **Directions come from the research.** Each measure's direction is fixed in `DIRECTION`; the data only decides the weights. Where a corpus disagrees with the research, the measure keeps its research direction, and it's listed under `fit.against_research_direction` in `weights.json`.
-- **Every dimension counts.** Each dimension gets at least `MIN_WEIGHT` (5%) of the book score, so the one number reflects every kind of difficulty. `_floored_weights` does this exactly, as a non-negative least squares fit.
+- **Every dimension counts.** Each dimension gets at least `MIN_WEIGHT` (5%) of the book score, and the neural `readability` dimension is capped at `MAX_NEURAL_WEIGHT` (30%), fit on a separate dev split via `_neural_blend`.
 - **Measures are cached.** Measures for every passage are saved in `data/calibration/measures-<lang>-v<VERSION>.json`, so refitting is quick.
 
-### `benchmark.py`
+### `benchmark.py` and `benchmark_en.py`
 
-Checks the Arabic score against five labelled sets that are independent of the fit, and compares two calibrations on the same measured texts: `uv run python -m book_difficulty.benchmark --compare OLD_WEIGHTS.json`. The sets and results are in [calibration.md](calibration.md#arabic-benchmark).
+Check whether the scores rank texts in the order humans and exams put them:
+- English (`uv run python -m book_difficulty.benchmark_en`): OneStopEnglish parallel articles, UniversalCEFR Cambridge Exams, UniversalCEFR ELG, and held-out CLEAR (`report-en.md`).
+- Arabic (`uv run python -m book_difficulty.benchmark`): Emarati, DARES, GLOSS, AraEyebility, Hindawi, and Classical OpenITI ladders/pairs (`report.md`).
 
 ### `cli.py`
 
@@ -190,14 +181,18 @@ sections     [{title, words, raw, score}]
 
 **`tests.json`:** `{"en"/"ar": {"size": known words, "date": ISO time}}`
 
-**`calibration/`:** the downloaded corpora and the cached measures.
+**`calibration/`:** the downloaded CLEAR and BAREC corpora and the cached measures.
+
+**`lexicons/`:** downloaded psycholinguistic norms (English) and SAMER / CA–MSA frequency tables (Arabic).
+
+**`benchmark/`:** downloaded benchmark corpora, cached measures, and benchmark reports (`report-en.md`, `report.md`).
 
 ## Changing things
 
 **A new measure:**
 
 1. Compute it per sentence in `english.py` / `arabic.py`, or directly in `score.raw_measures`.
-2. Add it to a dimension in `score.DIMENSIONS`.
+2. Add it to a dimension in `score.DIMENSIONS` or `score.LANG_DIMENSIONS`.
 3. Give it a research direction in `calibrate.DIRECTION` and add it to `calibrate.RATE_MEASURES`.
 4. Bump that language's `score.VERSION`, so its cached measures and saved books are redone.
 5. Run `uv run python -m book_difficulty.calibrate`.
@@ -213,14 +208,14 @@ sections     [{title, words, raw, score}]
 
 ## Tests
 
-`tests/test_book_difficulty.py` covers:
+`tests/test_book_difficulty.py` (49 tests) covers:
 
-- chapter reading for txt, EPUB 2 and EPUB 3
-- the English and Arabic analysis and predictability
+- chapter reading for txt (including Project Gutenberg boilerplate cleanup), EPUB 2, EPUB 3 and Kindle
+- English and Arabic analysis (sentence slicing, Jaccard overlap, clean `PERSON` replacement, lexicons, ARASEG, SAMER, register) and predictability
 - the scoring math and the fast rescore
 - the reader model, including the personal model
-- the vocabulary test scoring
-- the calibration's direction rule and the minimum weight
+- the vocabulary test filter and guessing-corrected scoring
+- calibration direction/weight rules and both benchmark scorers (`benchmark.py`, `benchmark_en.py`)
 - the command-line flow and reports
 
 The scoring tests use a small fixed calibration, so they don't depend on `weights.json`.

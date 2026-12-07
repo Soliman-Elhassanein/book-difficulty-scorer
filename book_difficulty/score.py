@@ -11,7 +11,7 @@ import statistics
 from functools import cache
 from pathlib import Path
 
-VERSION = {"en": 5, "ar": 8}  # per language; bump when its scoring changes, so saved scores are redone
+VERSION = {"en": 6, "ar": 8}  # per language; bump when its scoring changes, so saved scores are redone
 WEIGHTS_FILE = Path(__file__).with_name("weights.json")
 COVERAGE_SIZES = [1000, 2000, 3000, 5000, 8000, 12000, 20000, 30000, 50000, 100000]
 PART_WORDS = 3000         # fixed-size parts when a book has no chapter headings
@@ -31,16 +31,26 @@ DIMENSIONS = {
     "register": ["dialect"],                 # Arabic: share of text not in MSA
     "length": ["words"],
 }
-# Arabic vocabulary uses content-word SAMER levels + rare/OOV hard-word share; syntax adds 90th-percentile
-# sentence length; register takes max(dialect, classical); readability adds the BAREC sentence model.
+# Language-specific dimensions:
+# - English uses content-word Zipf/polysyllables/prevalence for vocabulary, AoA + abstractness for word_load,
+#   tail length + noun-modifier/passive density for syntax, and ReadABERT CEFR for readability.
+# - Arabic uses content-word SAMER + hard-word share for vocabulary, sent_len_p90 for syntax,
+#   max(dialect, classical) for register, and BAREC for readability.
 LANG_DIMENSIONS = {
+    "en": {
+        **DIMENSIONS,
+        "vocabulary": ["zipf_cont", "poly_3syl", "prev_hard"],
+        "word_load": ["aoa", "aoa_p90", "abstract"],
+        "syntax": ["sentence_len", "sent_len_p90", "depth", "noun_mods", "passive"],
+        "readability": ["readabert", "readabert_p90"],
+    },
     "ar": {
         **DIMENSIONS,
         "vocabulary": ["samer", "samer_hard"],
         "syntax": ["sentence_len", "sent_len_p90", "depth"],
         "register": ["dialect", "classical"],
         "readability": ["barec", "barec_p90"],
-    }
+    },
 }
 
 
@@ -90,28 +100,41 @@ def raw_measures(sents: list[dict]) -> dict:
     words = sum(s["n"] for s in sents)
     is_ar = "clitics" in sents[0]
     pairs = [(a, b) for a, b in zip(sents, sents[1:]) if a["ch"] == b["ch"] and a["content"] and b["content"]]
-    if is_ar:
-        overlap = statistics.fmean(len(a["content"] & b["content"]) / len(a["content"] | b["content"])
-                                   for a, b in pairs) if pairs else None
-    else:
-        overlap = statistics.fmean(bool(a["content"] & b["content"]) for a, b in pairs) if pairs else None
+    overlap = statistics.fmean(len(a["content"] & b["content"]) / len(a["content"] | b["content"])
+                               for a, b in pairs) if pairs else None
     raw = {
         "words": words,
         # vocabulary size (most common words first) needed to know 95% / 98% of running words.
-        # n95 drives the score (n98 swings on a handful of rare words); n98 estimates your vocabulary.
+        # n95 drives reader coverage & vocab estimates; n98 estimates your vocabulary.
         "n95": ranks[int(0.95 * len(ranks))],
         "n98": ranks[int(0.98 * len(ranks))],
         "coverage": {n: bisect.bisect_right(ranks, n) / len(ranks) for n in COVERAGE_SIZES},
         "mtld": mtld([lem for s in sents for lem in s["lemmas"]]),
         "sentence_len": words / len(sents),
+        "sent_len_p90": _pct((s["n"] for s in sents), 0.9),
         "depth": _mean(s["depth"] for s in sents),
         "overlap": overlap,
         "conn": 100 * sum(s["conn"] for s in sents) / words,
         "bits": _mean(s.get("bits") for s in sents),
     }
+    if "zipf_cont" in sents[0]:
+        n_kept = max(1, sum(s.get("n_kept", s["n"]) for s in sents))
+        n_content = max(1, sum(s.get("n_content", 0) for s in sents))
+        n_nouns = sum(s.get("n_nouns", 0) for s in sents)
+        z_mean = _mean(z for s in sents for z in s["zipf_cont"])
+        raw["zipf_cont"] = -z_mean if z_mean is not None else None
+        raw["poly_3syl"] = sum(s.get("poly3", 0) for s in sents) / n_kept
+        raw["prev_hard"] = sum(s.get("prev_hard", 0) for s in sents) / n_content
+        raw["aoa"] = _mean(a for s in sents for a in s["aoa"])
+        raw["aoa_p90"] = _pct((a for s in sents for a in s["aoa"]), 0.9)
+        c_mean = _mean(c for s in sents for c in s["conc"])
+        raw["abstract"] = -c_mean if c_mean is not None else None
+        raw["noun_mods"] = sum(s.get("noun_mods", 0) for s in sents) / n_nouns if n_nouns else None
+        raw["passive"] = _mean(float(s["passive"]) for s in sents if "passive" in s)
+        raw["readabert"] = _mean(s.get("readabert") for s in sents)
+        raw["readabert_p90"] = _pct((s.get("readabert") for s in sents), 0.9)
     if is_ar:
         n_content = max(1, sum(s.get("n_content", s["n"]) for s in sents))
-        raw["sent_len_p90"] = _pct((s["n"] for s in sents), 0.9)
         raw["clitics"] = sum(s["clitics"] for s in sents) / words
         raw["bplural"] = sum(s["bplural"] for s in sents) / max(1, sum(len(s["lemmas"]) for s in sents))
         raw["ambig"] = sum(s["ambig"] for s in sents) / n_content

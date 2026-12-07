@@ -2,28 +2,72 @@
  "en": {
   "anchors": {
    "mtld": [
-    27.38096217225759,
-    102.67846451370384
+    25.002598981372692,
+    110.82008524956181
    ],
    "sentence_len": [
-    7.897157894736842,
-    42.13499999999999
+    6.568910344827586,
+    53.666666666666664
+   ],
+   "sent_len_p90": [
+    10.0,
+    58.659999999999854
    ],
    "depth": [
-    2.9,
-    8.75
+    2.623904761904762,
+    9.565999999999985
    ],
    "overlap": [
-    1.0,
+    0.1921124380361222,
     0.0
    ],
    "conn": [
-    5.230810153518772,
+    5.687328722432464,
     0.0
    ],
    "bits": [
-    5.3496026681286315,
-    9.03473125937929
+    5.050203684849535,
+    9.44336854117348
+   ],
+   "zipf_cont": [
+    -5.290177511244378,
+    -4.197658216783217
+   ],
+   "poly_3syl": [
+    0.0,
+    0.2637110512129378
+   ],
+   "prev_hard": [
+    0.0,
+    0.13513513513513514
+   ],
+   "aoa": [
+    4.340683018867924,
+    8.944878801843316
+   ],
+   "aoa_p90": [
+    5.5868,
+    13.103199999999998
+   ],
+   "abstract": [
+    -4.042794181034483,
+    -2.583412156368222
+   ],
+   "noun_mods": [
+    0.18181818181818182,
+    1.1176470588235294
+   ],
+   "passive": [
+    0.0,
+    0.8914999999999964
+   ],
+   "readabert": [
+    1.7306604716380436,
+    4.8027280735969535
+   ],
+   "readabert_p90": [
+    2.001168522834778,
+    5.00048602104187
    ],
    "n95": [
     3.6020599913279625,
@@ -35,48 +79,105 @@
    ]
   },
   "weights": {
-   "vocabulary": 0.194,
+   "vocabulary": 0.1216,
+   "word_load": 0.2505,
    "variety": 0.05,
-   "syntax": 0.4199,
+   "syntax": 0.1618,
    "cohesion": 0.05,
-   "predictability": 0.2861
+   "predictability": 0.1764,
+   "readability": 0.1897
   },
   "fit": {
    "train": {
-    "n": 3724,
-    "pearson_r": 0.598,
-    "spearman_rho": 0.602,
+    "n": 3735,
+    "pearson_r": 0.758,
+    "spearman_rho": 0.774,
     "per_dimension_rho": {
-     "vocabulary": 0.431,
-     "variety": 0.093,
-     "syntax": 0.436,
-     "cohesion": 0.083,
-     "predictability": 0.443
+     "vocabulary": 0.598,
+     "variety": 0.095,
+     "syntax": 0.524,
+     "cohesion": 0.201,
+     "predictability": 0.407,
+     "word_load": 0.619,
+     "readability": 0.69
     }
    },
    "test": {
-    "n": 988,
-    "pearson_r": 0.595,
-    "spearman_rho": 0.61,
+    "n": 989,
+    "pearson_r": 0.758,
+    "spearman_rho": 0.778,
     "per_dimension_rho": {
-     "vocabulary": 0.412,
-     "variety": 0.1,
-     "syntax": 0.451,
-     "cohesion": 0.017,
-     "predictability": 0.451
+     "vocabulary": 0.601,
+     "variety": 0.116,
+     "syntax": 0.524,
+     "cohesion": 0.178,
+     "predictability": 0.41,
+     "word_load": 0.66,
+     "readability": 0.708
     }
    },
-   "direction_rho": {
-    "mtld": 0.093,
-    "sentence_len": 0.406,
-    "depth": 0.435,
-    "overlap": 0.022,
-    "conn": -0.167,
-    "bits": 0.443
+   "test_no_neural": {
+    "n": 989,
+    "pearson_r": 0.746,
+    "spearman_rho": 0.76,
+    "per_dimension_rho": {
+     "vocabulary": 0.601,
+     "variety": 0.116,
+     "syntax": 0.524,
+     "cohesion": 0.178,
+     "predictability": 0.41,
+     "word_load": 0.66
+    }
    },
-   "against_research_direction": [
-    "overlap"
-   ]
+   "test_info": {
+    "n": 444,
+    "pearson_r": 0.749,
+    "spearman_rho": 0.747,
+    "per_dimension_rho": {
+     "vocabulary": 0.503,
+     "variety": 0.077,
+     "syntax": 0.49,
+     "cohesion": 0.214,
+     "predictability": 0.578,
+     "word_load": 0.565,
+     "readability": 0.671
+    }
+   },
+   "test_lit": {
+    "n": 545,
+    "pearson_r": 0.722,
+    "spearman_rho": 0.725,
+    "per_dimension_rho": {
+     "vocabulary": 0.544,
+     "variety": 0.31,
+     "syntax": 0.446,
+     "cohesion": 0.22,
+     "predictability": 0.516,
+     "word_load": 0.641,
+     "readability": 0.657
+    }
+   },
+   "info_lit_bias_sd": 0.012,
+   "direction_rho": {
+    "mtld": 0.095,
+    "sentence_len": 0.415,
+    "sent_len_p90": 0.388,
+    "depth": 0.44,
+    "overlap": -0.134,
+    "conn": -0.164,
+    "bits": 0.407,
+    "zipf_cont": 0.527,
+    "poly_3syl": 0.465,
+    "prev_hard": 0.431,
+    "aoa": 0.63,
+    "aoa_p90": 0.624,
+    "abstract": 0.394,
+    "noun_mods": 0.423,
+    "passive": 0.35,
+    "readabert": 0.675,
+    "readabert_p90": 0.689
+   },
+   "against_research_direction": []
   }
  },
  "ar": {

@@ -18,11 +18,15 @@ HARD_AR = ("إن الإشكاليات الإبستمولوجية المتعلق�
 TEST_CONFIG = {
     "anchors": {"n95": [3.6, 4.5], "words": [3.3, 5.4], "mtld": [40, 110], "sentence_len": [12, 35],
                 "sent_len_p90": [18, 45], "depth": [3.5, 8], "overlap": [0.6, 0.2], "conn": [1, 5], "bits": [7, 11],
+                "zipf_cont": [-5.2, -3.8], "poly_3syl": [0.02, 0.20], "prev_hard": [0.0, 0.20],
+                "aoa": [5.0, 8.5], "aoa_p90": [7.5, 12.5], "abstract": [-3.8, -2.4],
+                "noun_mods": [0.3, 0.9], "passive": [0.0, 0.35],
+                "readabert": [1.8, 5.2], "readabert_p90": [2.5, 6.0],
                 "clitics": [0.3, 0.8], "bplural": [0.02, 0.1], "ambig": [0.2, 0.6], "dialect": [0.0, 0.5],
                 "classical": [-0.5, 1.0], "samer": [1.4, 2.6], "samer_hard": [0.1, 0.4],
                 "barec": [8.0, 14.0], "barec_p90": [10.0, 16.0]},
-    "weights": {"vocabulary": 0.3, "variety": 0.05, "syntax": 0.25, "cohesion": 0.05, "predictability": 0.05,
-                "morphology": 0.05, "tashkeel": 0.05, "register": 0.05, "readability": 0.15},
+    "weights": {"vocabulary": 0.25, "word_load": 0.15, "variety": 0.05, "syntax": 0.20, "cohesion": 0.05,
+                "predictability": 0.05, "morphology": 0.05, "tashkeel": 0.05, "register": 0.05, "readability": 0.10},
 }
 
 
@@ -141,6 +145,16 @@ def test_language_detection():
     assert extract.detect_language(EASY_AR) == "ar"
 
 
+def test_clean_txt_strips_pg_boilerplate_and_illustrations():
+    text = ("Header legal\n*** START OF THE PROJECT GUTENBERG EBOOK DEMO ***\n"
+            "[Illustration]\nBody line one.\n[Illustration: Plate 1]\nBody line two.\n"
+            "*** END OF THE PROJECT GUTENBERG EBOOK DEMO ***\nFooter license\n")
+    cleaned = extract._clean_txt(text)
+    assert "Header legal" not in cleaned and "Footer license" not in cleaned
+    assert "[Illustration" not in cleaned
+    assert "Body line one." in cleaned and "Body line two." in cleaned
+
+
 # ---- English ----
 
 def test_easy_english_measures_below_hard():
@@ -148,6 +162,8 @@ def test_easy_english_measures_below_hard():
     assert easy["n95"] < hard["n95"]
     assert easy["sentence_len"] < hard["sentence_len"]
     assert easy["depth"] < hard["depth"]
+    for key in ("aoa", "abstract", "zipf_cont", "poly_3syl", "noun_mods", "readabert"):
+        assert easy[key] < hard[key]
 
 
 def test_names_do_not_count_as_rare_words():
@@ -155,6 +171,63 @@ def test_names_do_not_count_as_rare_words():
     names = "Zarathustrian Quillfeather walked to the shop and bought some bread for his mother. " * 30
     a, b = (score.raw_measures(english.sentences([("", t)])) for t in (plain, names))
     assert a["n95"] == b["n95"]
+
+
+def test_english_long_sentences_are_sliced_not_dropped():
+    long_sent = " ".join(["word"] * 180) + "."
+    sents = english.sentences([("", long_sent)])
+    assert len(sents) == 2 and sum(s["n"] for s in sents) == 180
+    raw = score.raw_measures(sents)
+    assert raw["sent_len_p90"] >= 30
+
+
+def test_english_overlap_uses_jaccard():
+    sents = [
+        {"ch": 0, "n": 4, "ranks": [1, 2, 3, 4], "lemmas": ["a", "b", "c", "d"], "depth": 3,
+         "content": {"a", "b"}, "conn": 0},
+        {"ch": 0, "n": 4, "ranks": [1, 2, 3, 4], "lemmas": ["a", "e", "f", "g"], "depth": 3,
+         "content": {"a", "e", "f"}, "conn": 0},
+    ] * 10
+    raw = score.raw_measures(sents)
+    assert raw["overlap"] < 0.5  # binary bool(a & b) would be 1.0
+
+
+def test_english_clean_person_span_and_all_caps_common_words(monkeypatch):
+    monkeypatch.setattr(english, "_add_readability", lambda sents: None)
+    sents = english.sentences([("", "John Smith's book in London covered COMMONWEALTH matters carefully.")])
+    assert "Tom's book in London" in sents[0]["text"]
+    assert "Tom Tom" not in sents[0]["text"]
+    assert "commonwealth" in sents[0]["lemmas"]
+
+
+def test_english_vocab_test_filters_proper_names():
+    assert not vocabtest._is_test_word("gamboa", "en")
+    assert not vocabtest._is_test_word("robyn", "en")
+    assert vocabtest._is_test_word("scimitar", "en")
+    assert vocabtest._is_test_word("homebrew", "en")
+
+
+def test_benchmark_en_scores_both_v5_and_v6_configs():
+    from book_difficulty import benchmark_en
+    raw_v6 = {
+        "zipf_cont": -4.5, "poly_3syl": 0.11, "prev_hard": 0.08,
+        "aoa": 6.8, "aoa_p90": 10.0, "abstract": -3.1,
+        "mtld": 75, "sentence_len": 23.5, "sent_len_p90": 31.5, "depth": 5.75,
+        "noun_mods": 0.6, "passive": 0.15, "overlap": 0.4, "conn": 3, "bits": 9,
+        "readabert": 3.5, "readabert_p90": 4.2, "words": 10000, "n95": 10000,
+    }
+    v5_cfg = {
+        "anchors": {k: TEST_CONFIG["anchors"][k]
+                    for k in ("n95", "mtld", "sentence_len", "depth", "overlap", "conn", "bits", "words")},
+        "weights": {"vocabulary": 0.2, "variety": 0.05, "syntax": 0.4, "cohesion": 0.05, "predictability": 0.3},
+    }
+    assert 0 <= benchmark_en.book_score(raw_v6, v5_cfg) <= 100
+    assert benchmark_en.book_score(raw_v6, TEST_CONFIG, neural=True) != benchmark_en.book_score(
+        {**raw_v6, "readabert": 5.2, "readabert_p90": 6.0}, TEST_CONFIG, neural=True
+    )
+    assert benchmark_en.book_score(raw_v6, TEST_CONFIG, neural=False) == benchmark_en.book_score(
+        {**raw_v6, "readabert": 5.2, "readabert_p90": 6.0}, TEST_CONFIG, neural=False
+    )
 
 
 # ---- Arabic ----
@@ -181,7 +254,7 @@ def test_easy_arabic_measures_below_hard():
 
 def test_arabic_vocabulary_comes_from_samer_levels():
     assert score.dimension_measures("ar")["vocabulary"] == ["samer", "samer_hard"]
-    assert score.dimension_measures("en")["vocabulary"] == ["n95"]
+    assert score.dimension_measures("en")["vocabulary"] == ["zipf_cont", "poly_3syl", "prev_hard"]
     dims = score.dimensions({"samer": 2.0, "samer_hard": 0.25, "n95": 99999, "words": 5000}, "ar")
     assert dims["vocabulary"] == 50  # halfway between the SAMER anchors; n95 no longer counts for Arabic
 

@@ -6,6 +6,7 @@ The catalogue comes from the Nelathan/standardebooks dataset, saved as data/stan
 from __future__ import annotations
 
 import argparse
+import gc
 import json
 import os
 import re
@@ -242,9 +243,21 @@ def _score_row(row: dict, cal_id: str) -> dict:
         "se_language": row.get("language") or "",
         "form": form,
         "lang": "en",
+        "stamp": _version(),
         "calibration": cal_id,
         **result,
     }
+
+
+def _version() -> str:
+    from book_difficulty import score
+    return f"v{score.VERSION['en']}"
+
+
+def _scored_links() -> set[str]:
+    """Books already scored by this version of the English scorer (older ones get re-scored)."""
+    from book_difficulty import store
+    return {k for k, b in store.load(LIBRARY_FILE, SOURCE).items() if b.get("stamp") == _version()}
 
 
 def cmd_check_sample(_args) -> None:
@@ -312,12 +325,12 @@ def cmd_worker(args) -> None:
     shard = _load_json(shard_path)
     fails = _load_json(fail_path)
 
-    from book_difficulty import store
-
-    done_links = set(store.load(LIBRARY_FILE, SOURCE)) | set(shard)
+    done_links = _scored_links() | set(shard)
     rows = [r for r in load_english_rows() if r["link"] not in done_links]
     rows.sort(key=lambda r: -len(r.get("text") or ""))
     mine = rows[k::n]
+    del rows  # every worker reads the whole catalogue (~1.2 GB of text); keep only its own share
+    gc.collect()
     cal_id = cli._calibration_id("en")
 
     print(f"worker {k}: {len(mine)} books assigned", flush=True)
@@ -353,7 +366,7 @@ def cmd_run(args) -> None:
     SHARDS_DIR.mkdir(parents=True, exist_ok=True)
     from book_difficulty import store
 
-    existing = store.load(LIBRARY_FILE, SOURCE)
+    existing = {k: None for k in _scored_links()}
     for p in SHARDS_DIR.glob("lib-*.json"):
         existing.update(_load_json(p))
 
@@ -375,7 +388,8 @@ def cmd_run(args) -> None:
 
     try:
         if remaining:
-            env = {**os.environ, "OMP_NUM_THREADS": "2", "OPENBLAS_NUM_THREADS": "2", "MKL_NUM_THREADS": "2"}
+            env = {**os.environ, "OMP_NUM_THREADS": "2", "OPENBLAS_NUM_THREADS": "2", "MKL_NUM_THREADS": "2",
+                   "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"}  # less GPU memory held per worker
             n_workers = min(args.workers, len(remaining))
             for k in range(n_workers):
                 p = subprocess.Popen(

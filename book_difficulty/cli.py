@@ -14,7 +14,7 @@ import re
 import sys
 from pathlib import Path
 
-from . import extract, pipeline, reader, score, store
+from . import extract, levels, pipeline, reader, score, store
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"        # raw inputs: your books, downloaded corpora and lexicons
@@ -78,7 +78,7 @@ def analyze(path: Path, library: dict) -> dict:
     lang = extract.detect_language(" ".join(t for _, t in chapters[:5]))
     result = pipeline.score_chapters(chapters, lang)
     library[key] = {"path": key, "name": path.stem, "lang": lang, "stamp": _stamp(path, lang),
-                    "calibration": _calibration_id(lang), **result}
+                    "calibration": _calibration_id(lang), **result, **levels.estimate(result["raw"], lang)}
     store.save(LIBRARY, library[key])
     return library[key]
 
@@ -111,6 +111,9 @@ def _report(book: dict, ratings: dict, library: dict, tests: dict) -> None:
             print(f"  Words you likely know: {100 * reader.coverage_at(book, known):.1f}%"
                   f"  (98%+ is comfortable; you know roughly {known:,.0f} words)")
     print(f"  Needs about {_words(book['raw']['n95'])} known words to cover 95% of it, {_words(book['raw']['n98'])} for 98%")
+    if "lexile_est" in book:
+        print(f"  Estimated Lexile ~{book['lexile_est']}L, ATOS ~{book.get('atos_est', '–')}"
+              "  (our estimates in those systems' units, not official measures)")
     weights = score.config(lang)["weights"]
     ranked = [d for d in DIM_ORDER if d in book["dims"] and d in weights]
     # the dimension adding the most to the score: its weight times its value

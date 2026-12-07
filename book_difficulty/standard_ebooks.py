@@ -223,7 +223,7 @@ def _load_json(path: Path) -> dict:
 
 
 def _score_row(row: dict, cal_id: str) -> dict:
-    from book_difficulty import pipeline
+    from book_difficulty import levels, pipeline
 
     text = row.get("text") or ""
     headings = extract_raw_headings(text)
@@ -246,6 +246,7 @@ def _score_row(row: dict, cal_id: str) -> dict:
         "stamp": _version(),
         "calibration": cal_id,
         **result,
+        **levels.estimate(result["raw"]),
     }
 
 

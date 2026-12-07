@@ -555,3 +555,14 @@ def test_catalog_matching_reads_messy_file_names():
     gutenberg = catalogs._surnames("Dostoyevsky, Fyodor, 1821-1881")
     assert catalogs._same_author(gutenberg, catalogs._surnames("Fyodor Dostoevsky, Richard Pevear"))
     assert catalogs._genre_labels(["fiction"], ["Category: Novels"], ["fiction", "classics"]) == "fiction; novels; classics"
+
+
+def test_level_estimates_rise_with_sentence_length_and_rare_words():
+    from book_difficulty import levels
+    if not levels.MODEL.exists():
+        pytest.skip("levels.json not fitted")
+    easy = {"sentence_len": 8, "zipf_cont": -5.5, "poly_3syl": 0.03, "aoa": 5.0, "words": 20000}
+    hard = {"sentence_len": 30, "zipf_cont": -4.0, "poly_3syl": 0.12, "aoa": 8.0, "words": 200000}
+    e, h = levels.estimate(easy), levels.estimate(hard)
+    assert e["lexile_est"] < h["lexile_est"] and e["atos_est"] < h["atos_est"]
+    assert levels.estimate(hard, "ar") == {}

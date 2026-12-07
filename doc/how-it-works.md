@@ -200,6 +200,8 @@ SELECT name, round(score, 1) AS score, rating FROM books
 WHERE genres LIKE '%mystery%' AND score BETWEEN 33 AND 36 ORDER BY rating DESC;
 ```
 
+**Estimated Lexile and ATOS (`levels.py`).** Each English book also gets `lexile_est` and `atos_est`, shown by `books check`. Lexile and ATOS are closed formulas, but their ingredients are published: Lexile uses sentence length and word frequency; ATOS uses sentence length, word length, word grade level and book length. `levels.py` fits a small linear model on our matching raw measures (log sentence length and content-word rarity for Lexile; sentence length, 3+ syllable share, age of acquisition and log book length for ATOS) to the published values collected for our books (`lexile_benchmark.py`), with a robust loss because some published values belong to adapted editions, and leaves plays and poetry out (Lexile does not measure them). Cross-validated error: Lexile ±62L median (ρ 0.77, 376 books), ATOS ±0.9 grade levels median (ρ 0.69, 99 books). Coefficients are in `book_difficulty/levels.json`; refit with `uv run python -m book_difficulty.levels` and fill existing books with `… levels backfill`. These are estimates in each system's units, not official measures.
+
 New measures get their column on first save, and an old `library.json` next to it is moved in automatically. For example, the hardest chapter of each book:
 
 ```sql

@@ -136,6 +136,7 @@ def match(recs: list[dict]) -> list[dict]:
                 "atos": round(_top_cluster(atos, 1.0), 1) if atos else None, "atos_n": len(atos),
                 "words": b["raw"]["words"], "sentence_len": b["raw"].get("sentence_len"),
                 "zipf_cont": b["raw"].get("zipf_cont"), **{f"dim_{k}": round(v, 1) for k, v in b["dims"].items()},
+                "_raw": b["raw"], "_genres": (b.get("genres") or "").lower(),  # for levels.py, not written out
             })
     return rows
 
@@ -152,9 +153,9 @@ def main() -> None:
     recs = records()
     rows = match(recs)
     OUT.mkdir(parents=True, exist_ok=True)
-    keys = sorted({k for r in rows for k in r}, key=lambda k: (k.startswith("dim_"), k))
+    keys = sorted({k for r in rows for k in r if not k.startswith("_")}, key=lambda k: (k.startswith("dim_"), k))
     with open(OUT / "matches.csv", "w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=keys)
+        w = csv.DictWriter(f, fieldnames=keys, extrasaction="ignore")
         w.writeheader()
         w.writerows(rows)
     sure = [r for r in rows if r["lexile_sources"] >= 2]

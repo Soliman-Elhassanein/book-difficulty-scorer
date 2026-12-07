@@ -164,9 +164,11 @@ book_difficulty/            the package
   benchmark.py              6-set Arabic benchmark + 28 matn/sharh/mukhtasar pairs
   standard_ebooks.py        scores the Standard Ebooks catalogue into the same database
   catalogs.py               genres and reader ratings from Gutenberg, Standard Ebooks, Goodreads, Open Library
+  levels.py                 estimated Lexile and ATOS levels (fitted to published values; levels.json)
+  lexile_benchmark.py       our scores vs published Lexile and ATOS for ~420 books
   classical_benchmark.json  classical Arabic study ladders and same-content pairs
   weights.json              fitted anchors and dimension weights
-tests/                      pytest suite (51 tests)
+tests/                      pytest suite (53 tests)
 doc/                        documentation and research
 data/                       raw inputs: books (data/books/), lexicons, downloaded corpora (gitignored)
 results/                    computed: library.db, cached measures, benchmark reports (gitignored)
@@ -176,7 +178,7 @@ personal/                   your ratings and test results; its own git repo (git
 ## Development
 
 ```sh
-uv run pytest                                  # 51 tests
+uv run pytest                                  # 53 tests
 uvx ruff check book_difficulty tests           # lint
 uv run python -m book_difficulty.calibrate     # refit weights; downloads CLEAR and BAREC to data/calibration/
 uv run python -m book_difficulty.benchmark_en  # English benchmark; downloads sets to data/benchmark/

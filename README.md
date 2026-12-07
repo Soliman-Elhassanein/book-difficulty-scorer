@@ -7,7 +7,7 @@ You tell it how hard the books you finish felt. It scores any new book on severa
 For example, for a reader who rated *The Trial* 50 ("just right"):
 
 ```text
-$ uv run books check "books/The Picture of Dorian Gray - Oscar Wilde.txt"
+$ uv run books check "data/books/The Picture of Dorian Gray - Oscar Wilde.txt"
 
 The Picture of Dorian Gray - Oscar Wilde — English, 79,562 words
   Book difficulty: 48/100    Your level (English): 45
@@ -56,11 +56,11 @@ These download automatically to Hugging Face / `data/lexicons/` the first time t
 
 ## Quick start
 
-1. **Put books in `books/`**: `.epub`, `.mobi`, `.azw`, `.azw3`, `.txt`, or `.pdf`. The folder is gitignored.
+1. **Put books in `data/books/`**: `.epub`, `.mobi`, `.azw`, `.azw3`, `.txt`, or `.pdf`. The folder is gitignored.
 2. **Set your level.** Rate a book you've finished, where 50 means "just right, some effort":
 
    ```sh
-   uv run books finished "books/Some Book You Read.epub" 50
+   uv run books finished "data/books/Some Book You Read.epub" 50
    ```
 
    No book to rate yet? Take the 5-minute vocabulary test instead: `uv run books test en` (or `ar`).
@@ -80,7 +80,7 @@ Keep rating books as you finish them, and your level moves up with you.
 |---|---|
 | `books finished FILE RATING` | Rate a finished book, 0–100 (50 = just right). Sets or updates your level. |
 | `books check FILE` | Score one book and compare it to your level. |
-| `books next [FOLDER]` | Score every book in a folder (default `books/`) and rank them for you. |
+| `books next [FOLDER]` | Score every book in a folder (default `data/books/`) and rank them for you. |
 | `books level` | Show your level, vocabulary estimate, and rated books, per language. |
 | `books test en\|ar` | Yes/no vocabulary test that gives a starting level. |
 | `books report [FOLDER] [--books DIR]` | Write one results table per language (default `results/`). `--books DIR` lists only the books in that folder. |
@@ -167,7 +167,7 @@ book_difficulty/            the package
   weights.json              fitted anchors and dimension weights
 tests/                      pytest suite (51 tests)
 doc/                        documentation and research
-books/, data/               books, lexicons, caches and data/library.db (gitignored)
+data/                       books (data/books/), lexicons, caches and library.db (gitignored)
 personal/                   your ratings and test results; its own git repo (gitignored)
 results/                    tables from `books report` (gitignored)
 ```
@@ -201,4 +201,4 @@ After a recalibration, `score.rescore()` updates scores in seconds from saved ra
 - **Arabic lexicons & frequency lists:** SAMER Readability Lexicon (MIT repo / NYU research-only), CAMeL CA & MSA Frequency Lists v1.0 (CC BY-SA 4.0)
 - **Benchmarks:** OneStopEnglish (CC BY-SA 4.0), UniversalCEFR (Cambridge Exams / ELG — per source licences), DARES 2.0, Khallaf & Sharoff GLOSS, AraEyebility, Hindawi E-Book Corpus, OpenITI
 
-Only the fitted numbers in `book_difficulty/weights.json` are stored in git. Downloaded corpora, lexicons, books and the scored-book database (`data/library.db`) stay in `books/` and `data/`, generated reports in `results/`, and your ratings and test results in `personal/`; none of these folders are in git.
+Only the fitted numbers in `book_difficulty/weights.json` are stored in git. Downloaded corpora, lexicons, books and the scored-book database (`data/library.db`) stay in `data/` (books in `data/books/`), generated reports in `results/`, and your ratings and test results in `personal/`; none of these folders are in git.

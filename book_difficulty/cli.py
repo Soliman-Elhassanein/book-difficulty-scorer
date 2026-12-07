@@ -2,7 +2,7 @@
 
   books finished FILE RATING   you finished FILE; RATING = how hard it felt, 0-100 (50 = just right)
   books check FILE             score FILE and say how it fits your level
-  books next [FOLDER]          score every book in FOLDER (default: books/) and list the good stretches
+  books next [FOLDER]          score every book in FOLDER (default: data/books/) and list the good stretches
   books level                  show your level per language and the books you rated
   books test en|ar             5-minute vocabulary test: a starting level before you've rated anything
   books report [FOLDER]        write one results table per language (default: results/);
@@ -310,7 +310,7 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("file", type=Path)
     s.set_defaults(func=cmd_check)
     s = sub.add_parser("next", help="list books in a folder by how well they stretch you")
-    s.add_argument("folder", type=Path, nargs="?", default=ROOT / "books")
+    s.add_argument("folder", type=Path, nargs="?", default=DATA / "books")
     s.set_defaults(func=cmd_next)
     sub.add_parser("level", help="show your level per language").set_defaults(func=cmd_level)
     s = sub.add_parser("test", help="vocabulary test for a starting level")

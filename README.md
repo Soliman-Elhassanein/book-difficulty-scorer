@@ -158,15 +158,17 @@ book_difficulty/            the package
   pipeline.py               chapters -> sentences for the detected language
   score.py                  measures -> 0-100 dimensions -> book & chapter scores
   reader.py                 reader level, personal weights, coverage & verdicts
+  store.py                  scored-book library in SQLite (books + sections tables)
   vocabtest.py              yes/no vocabulary test with guessing correction
   calibrate.py              fitting anchors, dimension weights, and neural blends
   benchmark_en.py           4-set English benchmark (OneStopEnglish, Cambridge, ELG, CLEAR)
   benchmark.py              6-set Arabic benchmark + 28 matn/sharh/mukhtasar pairs
   classical_benchmark.json  classical Arabic study ladders and same-content pairs
   weights.json              fitted anchors and dimension weights
-tests/                      pytest suite (49 tests)
+tests/                      pytest suite (51 tests)
 doc/                        documentation and research
-books/, data/               books, ratings, lexicons and caches (gitignored)
+books/, data/               books, lexicons, caches and data/library.db (gitignored)
+personal/                   your ratings and test results; its own git repo (gitignored)
 results/                    tables from `books report` (gitignored)
 ```
 
@@ -199,4 +201,4 @@ After a recalibration, `score.rescore()` updates scores in seconds from saved ra
 - **Arabic lexicons & frequency lists:** SAMER Readability Lexicon (MIT repo / NYU research-only), CAMeL CA & MSA Frequency Lists v1.0 (CC BY-SA 4.0)
 - **Benchmarks:** OneStopEnglish (CC BY-SA 4.0), UniversalCEFR (Cambridge Exams / ELG — per source licences), DARES 2.0, Khallaf & Sharoff GLOSS, AraEyebility, Hindawi E-Book Corpus, OpenITI
 
-Only the fitted numbers in `book_difficulty/weights.json` are stored in git. Downloaded corpora, lexicons, books, ratings, and generated reports stay in `books/`, `data/`, and `results/`.
+Only the fitted numbers in `book_difficulty/weights.json` are stored in git. Downloaded corpora, lexicons, books and the scored-book database (`data/library.db`) stay in `books/` and `data/`, generated reports in `results/`, and your ratings and test results in `personal/`; none of these folders are in git.

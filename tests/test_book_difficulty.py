@@ -4,7 +4,7 @@ import zipfile
 
 import pytest
 
-from book_difficulty import arabic, cli, english, extract, predict, reader, score, vocabtest
+from book_difficulty import arabic, cli, english, extract, predict, reader, score, store, vocabtest
 
 EASY = "The cat sat on the mat. The dog ran to the park. I like my red ball. We play in the sun. " * 60
 HARD = ("Notwithstanding epistemological reservations, the phenomenological hermeneutics of intersubjectivity, "
@@ -447,7 +447,7 @@ def test_vocab_test_scoring_corrects_for_guessing():
 
 def test_cli_flow(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(cli, "DATA", tmp_path)
-    monkeypatch.setattr(cli, "LIBRARY", tmp_path / "library.json")
+    monkeypatch.setattr(cli, "LIBRARY", tmp_path / "library.db")
     monkeypatch.setattr(cli, "RATINGS", tmp_path / "ratings.json")
     monkeypatch.setattr(cli, "TESTS", tmp_path / "tests.json")
     easy, hard = tmp_path / "easy.txt", tmp_path / "hard.txt"
@@ -511,10 +511,10 @@ def test_report_writes_one_table_per_language(tmp_path, monkeypatch):
                  "raw": {"n98": 5000, "words": 1000}, "sections": [{"title": "Ch 1", "score": 31}]},
            "a": {**_book(60, lang="ar"), "path": "a", "name": "كتاب", "dims": {"vocabulary": 60, "syntax": 60},
                  "raw": {"n98": 5000, "words": 2000, "voweled": 0.1, "dialect": None}, "sections": []}}
-    monkeypatch.setattr(cli, "LIBRARY", tmp_path / "library.json")
+    monkeypatch.setattr(cli, "LIBRARY", tmp_path / "library.db")
     monkeypatch.setattr(cli, "RATINGS", tmp_path / "ratings.json")
     monkeypatch.setattr(cli, "TESTS", tmp_path / "tests.json")
-    (tmp_path / "library.json").write_text(json.dumps(lib))
+    store.save_all(tmp_path / "library.db", lib.values())
     (tmp_path / "ratings.json").write_text(json.dumps({"e": {"rating": 50, "date": "2026-01-01"}}))
     cli.main(["report", str(tmp_path / "out")])
     en, ar = (tmp_path / "out" / "english-books.md").read_text(), (tmp_path / "out" / "arabic-books.md").read_text()
@@ -523,6 +523,30 @@ def test_report_writes_one_table_per_language(tmp_path, monkeypatch):
     shelf = tmp_path / "shelf"
     shelf.mkdir()
     lib["a"]["path"] = str((shelf / "a.epub").resolve())
-    (tmp_path / "library.json").write_text(json.dumps({lib["a"]["path"]: lib["a"], "e": lib["e"]}))
+    (tmp_path / "library.db").unlink()
+    store.save_all(tmp_path / "library.db", [lib["a"], lib["e"]])
     cli.main(["report", str(tmp_path / "only"), "--books", str(shelf)])
     assert not (tmp_path / "only" / "english-books.md").exists()  # the rated English book isn't on this shelf
+
+
+def test_store_round_trips_books_and_sections(tmp_path):
+    en = {"path": "/b/en.epub", "name": "En", "lang": "en", "stamp": "v6:1:2", "calibration": "abc", "score": 41.5,
+          "dims": {"vocabulary": 40.0, "word_load": 55.5}, "raw": {"words": 1200, "bits": 7.25},
+          "coverage": {"1000": 0.8, "100000": 0.99},
+          "sections": [{"title": "One", "words": 600, "raw": {"words": 600, "bits": 7.0}, "score": 40.0},
+                       {"title": "Two", "words": 600, "raw": {"words": 600}, "score": 43.0}]}
+    ar = {**en, "path": "/b/ar.epub", "lang": "ar", "dims": {"tashkeel": 90.0}, "raw": {"words": 50, "voweled": 0.1},
+          "sections": []}
+    db = tmp_path / "library.db"
+    store.save_all(db, [en, ar])
+    assert store.load(db) == {en["path"]: en, ar["path"]: ar}  # English gets no Arabic keys and vice versa
+    store.save(db, {**en, "score": 50.0, "raw": {"words": 1200}, "sections": en["sections"][:1]})
+    again = store.load(db)[en["path"]]
+    assert again["score"] == 50.0 and again["raw"] == {"words": 1200} and len(again["sections"]) == 1
+
+
+def test_store_moves_an_old_json_library_in(tmp_path):
+    book = {"path": "/b/x.txt", "name": "X", "lang": "en", "stamp": "s", "calibration": "c", "score": 1.0,
+            "dims": {}, "raw": {"words": 10}, "coverage": {}, "sections": []}
+    (tmp_path / "library.json").write_text(json.dumps({book["path"]: book}))
+    assert store.load(tmp_path / "library.db") == {book["path"]: book}

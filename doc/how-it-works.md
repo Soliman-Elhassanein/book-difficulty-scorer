@@ -9,7 +9,7 @@ book file ──extract.py──▶ chapters ──english.py / arabic.py (+ seg
                                                                                                          │
                                verdict ◀──reader.py── book score + dimensions ◀──score.py── raw measures ◀┘
                                   ▲
-                        your ratings (data/ratings.json), vocabulary test (data/tests.json)
+                        your ratings (personal/ratings.json), vocabulary test (personal/tests.json)
 ```
 
 1. **Read** the file into `(title, text)` chapters.
@@ -162,24 +162,33 @@ This is the `books` command. `analyze(path, library)` is the only entry point th
 
 ## Data files
 
-All of these are in `data/`, which is gitignored.
+`data/` and `personal/` are both gitignored.
 
-**`library.json`:** one entry per scored book, keyed by its absolute path:
+**`data/library.db`:** the scored books, in SQLite (`store.py`). Open it with any SQLite tool, DuckDB or pandas.
 
 ```text
-path, name, lang ("en"/"ar"),
-stamp        "v<VERSION>:<size>:<mtime>"  (changes when the file or scoring code changes)
-calibration  hash of this language's weights.json section
-score        0-100
-dims         {dimension: 0-100}
-raw          {measure: value}           (see the score.py table)
-coverage     {"1000": share, …, "100000": share}
-sections     [{title, words, raw, score}]
+books     one row per book
+  id, path (unique, absolute), name, lang ("en"/"ar"),
+  stamp        "v<VERSION>:<size>:<mtime>"  (changes when the file or scoring code changes)
+  calibration  hash of this language's weights.json section
+  score        0-100
+  dim_*        one column per dimension, 0-100     (empty where the language lacks it)
+  raw_*        one column per raw measure          (see the score.py table)
+  cov_*        cov_1000 … cov_100000: share of the book's words covered by the top N words
+sections  one row per chapter
+  book_id → books.id, idx (chapter order), title, words, score, raw_* (the chapter's measures)
 ```
 
-**`ratings.json`:** `{book path: {"rating": 0-100, "date": ISO time}}`
+New measures get their column on first save, and an old `data/library.json` is moved in automatically. For example, the hardest chapter of each book:
 
-**`tests.json`:** `{"en"/"ar": {"size": known words, "date": ISO time}}`
+```sql
+SELECT b.name, s.title, MAX(s.score) FROM sections s JOIN books b ON b.id = s.book_id GROUP BY b.id;
+```
+
+**`personal/`:** your own reading data, kept out of this repo. Make it a separate git repo (`git init personal`) to version it; it has no remote, so it can't be pushed by accident.
+
+- **`ratings.json`:** `{book path: {"rating": 0-100, "date": ISO time}}`
+- **`tests.json`:** `{"en"/"ar": {"size": known words, "date": ISO time}}`
 
 **`calibration/`:** the downloaded CLEAR and BAREC corpora and the cached measures.
 

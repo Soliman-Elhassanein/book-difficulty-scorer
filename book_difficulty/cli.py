@@ -16,11 +16,12 @@ import re
 import sys
 from pathlib import Path
 
-from . import extract, pipeline, reader, score
+from . import extract, pipeline, reader, score, store
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
-LIBRARY, RATINGS, TESTS = DATA / "library.json", DATA / "ratings.json", DATA / "tests.json"
+PERSONAL = ROOT / "personal"  # your ratings and test results; its own git repo, ignored by this one
+LIBRARY, RATINGS, TESTS = DATA / "library.db", PERSONAL / "ratings.json", PERSONAL / "tests.json"
 LANG_NAMES = {"en": "English", "ar": "Arabic"}
 DIM_ORDER = ["vocabulary", "word_load", "syntax", "variety", "cohesion", "predictability",
              "morphology", "tashkeel", "register", "readability", "length"]
@@ -40,11 +41,13 @@ DIM_NOTES = {
 
 
 def _load(path: Path) -> dict:
+    if path.suffix == ".db":
+        return store.load(path)
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 
 
 def _save(path: Path, data: dict) -> None:
-    DATA.mkdir(exist_ok=True)
+    path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")  # write then rename, so a crash can't leave half a file
     tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
     tmp.replace(path)
@@ -69,7 +72,7 @@ def analyze(path: Path, library: dict) -> dict:
             return saved
         if all("raw" in s for s in saved["sections"]):  # only the calibration changed: redo the math only
             library[key] = {**saved, **score.rescore(saved, saved["lang"]), "calibration": _calibration_id(saved["lang"])}
-            _save(LIBRARY, library)
+            store.save(LIBRARY, library[key])
             return library[key]
     print(f"scoring {path.name} (a full book takes one to a few minutes) ...", file=sys.stderr)
     chapters = extract.read_chapters(path)
@@ -77,7 +80,7 @@ def analyze(path: Path, library: dict) -> dict:
     result = pipeline.score_chapters(chapters, lang)
     library[key] = {"path": key, "name": path.stem, "lang": lang, "stamp": _stamp(path, lang),
                     "calibration": _calibration_id(lang), **result}
-    _save(LIBRARY, library)
+    store.save(LIBRARY, library[key])
     return library[key]
 
 

@@ -145,6 +145,13 @@ def test_language_detection():
     assert extract.detect_language(EASY_AR) == "ar"
 
 
+def test_clean_txt_strips_licence_longer_than_the_book():
+    licence = "INDEMNITY - You agree to indemnify the Foundation. " * 400  # a picture book is shorter than this
+    text = ("*** START OF THE PROJECT GUTENBERG EBOOK PETER RABBIT ***\nOnce upon a time there were four "
+            "little Rabbits.\n*** END OF THE PROJECT GUTENBERG EBOOK PETER RABBIT ***\n" + licence)
+    assert extract._clean_txt(text).strip() == "Once upon a time there were four little Rabbits."
+
+
 def test_clean_txt_strips_pg_boilerplate_and_illustrations():
     text = ("Header legal\n*** START OF THE PROJECT GUTENBERG EBOOK DEMO ***\n"
             "[Illustration]\nBody line one.\n[Illustration: Plate 1]\nBody line two.\n"

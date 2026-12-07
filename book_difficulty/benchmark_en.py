@@ -9,17 +9,21 @@ Four sets, each with its own difficulty label (the truth), compared with our boo
   cambridge   331 Cambridge exam reading passages (UniversalCEFR, A2-C2)
   elg         300 balanced UniversalCEFR English passages across heterogeneous sources (A1-C2)
   clear_test  988 held-out CLEAR passages with Info vs Lit category bias breakdown
+  books       38 well-known whole books in 4 tiers, from picture books to the hardest classics (Project Gutenberg)
+  mcguffey    the 7 McGuffey Eclectic Readers, Primer to Sixth: a graded school ladder (Project Gutenberg)
 
 Sources download to data/benchmark/ on first run; texts are measured once and cached in
 results/benchmark/, so scoring with new weights is instant.
 """
 import argparse
 import csv
+import http.client
 import json
 import multiprocessing as mp
 import random
 import re
 import statistics
+import time
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -38,6 +42,25 @@ CEFR = {"A1": 1.0, "A1+": 1.5, "A2": 2.0, "A2+": 2.5, "B1": 3.0, "B1+": 3.5, "B2
 ONESTOP_LEVELS = [("Ele-Txt/", "ele", 1.0), ("Int-Txt/Int-Txt/", "int", 2.0), ("Adv-Txt/", "adv", 3.0)]
 ONESTOP_HEADER = re.compile(r"^(?:elementary|intermediate|advanced)\s*$", re.IGNORECASE)
 ELG_MAX = 300
+GUTENBERG_TXT = "https://www.gutenberg.org/cache/epub/{0}/pg{0}.txt"
+# Whole books whose difficulty is not in doubt. Tier: 1 picture books and first readers, 2 children's books,
+# 3 ordinary adult novels, 4 famously hard (dense philosophy, experimental or archaic language).
+BOOK_TIERS = {
+    1: {14642: "McGuffey's Eclectic Primer", 14640: "McGuffey's First Reader", 14838: "The Tale of Peter Rabbit",
+        14407: "The Tale of Benjamin Bunny", 14872: "The Tale of Squirrel Nutkin", 18735: "The Little Red Hen",
+        18155: "The Story of the Three Little Pigs"},
+    2: {11757: "The Velveteen Rabbit", 19994: "The Aesop for Children", 67098: "Winnie-the-Pooh",
+        55: "The Wonderful Wizard of Oz", 271: "Black Beauty", 14668: "McGuffey's Second Reader",
+        14766: "McGuffey's Third Reader"},
+    3: {75201: "A Farewell to Arms", 67138: "The Sun Also Rises", 64317: "The Great Gatsby", 120: "Treasure Island",
+        1342: "Pride and Prejudice", 514: "Little Women"},
+    4: {15396: "Tender Buttons", 75170: "The Sound and the Fury", 4280: "The Critique of Pure Reason",
+        3800: "Spinoza's Ethics", 10615: "Locke's Essay Concerning Humane Understanding, vol. 1",
+        10800: "The Anatomy of Melancholy", 4264: "The Golden Bowl", 1079: "Tristram Shandy", 20: "Paradise Lost",
+        4300: "Ulysses", 1051: "Sartor Resartus", 6930: "The Faerie Queene, vol. 1"},
+}
+MCGUFFEY = {14642: (0, "Primer"), 14640: (1, "First Reader"), 14668: (2, "Second Reader"), 14766: (3, "Third Reader"),
+            14880: (4, "Fourth Reader"), 15040: (5, "Fifth Reader"), 16751: (6, "Sixth Reader")}
 
 
 def _get(name: str) -> Path:
@@ -127,7 +150,42 @@ def _clear_test() -> list[dict]:
     return out
 
 
-SETS = {"onestop": _onestop, "cambridge": _cambridge, "elg": _elg, "clear_test": _clear_test}
+def _gutenberg(book_id: int) -> str:
+    """A Project Gutenberg book's text, without the licence header and footer."""
+    from . import extract
+    path = SRC / "gutenberg" / f"{book_id}.txt"
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        print(f"downloading Gutenberg #{book_id} ...")
+        req = urllib.request.Request(GUTENBERG_TXT.format(book_id), headers={"User-Agent": "Mozilla/5.0"})
+        for attempt in range(5):  # the connection sometimes drops mid-file
+            try:
+                with urllib.request.urlopen(req, timeout=120) as r:
+                    data = r.read()
+                break
+            except (OSError, http.client.HTTPException):
+                if attempt == 4:
+                    raise
+                time.sleep(2 ** attempt)
+        tmp = path.with_suffix(".part")
+        tmp.write_bytes(data)
+        tmp.replace(path)  # never leave half a book behind
+    return extract._clean_txt(path.read_text(encoding="utf-8", errors="ignore"))
+
+
+def _books() -> list[dict]:
+    return [{"id": f"book:{gid}", "text": _gutenberg(gid), "label": float(tier), "title": title}
+            for tier, books in BOOK_TIERS.items() for gid, title in books.items()]
+
+
+def _mcguffey() -> list[dict]:
+    return [{"id": f"book:{gid}", "text": _gutenberg(gid), "label": float(level), "title": f"McGuffey {name}"}
+            for gid, (level, name) in MCGUFFEY.items()]
+
+
+SETS = {"onestop": _onestop, "cambridge": _cambridge, "elg": _elg, "clear_test": _clear_test,
+        "books": _books, "mcguffey": _mcguffey}
+BOOK_SETS = {"books", "mcguffey"}  # few long texts: list each one in the report
 
 
 def _measure(item: dict):
@@ -189,6 +247,9 @@ TRUTH = {
     "cambridge": ("CEFR level (Cambridge exams, 2=A2 .. 6=C2)", lambda x: f"CEFR {x:g}"),
     "elg": ("CEFR level (UniversalCEFR ELG, 1=A1 .. 6=C2)", lambda x: f"CEFR {x:g}"),
     "clear_test": ("CLEAR BT difficulty (-BT_easiness, quartile)", lambda x: f"bin {int(max(0, min(4, (x + 1.5) // 0.9)))}"),
+    "books": ("tier (1 picture books, 2 children's, 3 ordinary adult novels, 4 famously hard)",
+              lambda x: {1: "1 picture books", 2: "2 children's", 3: "3 adult novels", 4: "4 famously hard"}[round(x)]),
+    "mcguffey": ("McGuffey reader (0 = Primer .. 6 = Sixth Reader)", lambda x: f"Reader {x:g}"),
 }
 
 
@@ -242,6 +303,12 @@ def main() -> None:
             details.append(f"| {g} | {len(idx)} | " + " | ".join(
                 f"{statistics.fmean(preds[m][i] for i in idx):.1f}" for m in model_names) + " |")
         details.append("")
+        if name in BOOK_SETS:
+            m0 = model_names[-1] if len(model_names) == 1 else "model now"
+            details += [f"| Book | Truth | {m0} |", "|---|---|---|"]
+            for i in sorted(range(len(scored)), key=lambda i: preds[m0][i]):
+                details.append(f"| {scored[i]['title']} | {group_fn(truth[i])} | {preds[m0][i]:.1f} |")
+            details.append("")
         if groups:
             overall = [f"{m}: {benchmark.pair_accuracy(preds[m], truth):.0%} / {benchmark._rho(preds[m], truth, None):+.2f}"
                        for m in names]

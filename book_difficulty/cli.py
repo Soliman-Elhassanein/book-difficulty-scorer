@@ -17,9 +17,10 @@ from pathlib import Path
 from . import extract, pipeline, reader, score, store
 
 ROOT = Path(__file__).resolve().parent.parent
-DATA = ROOT / "data"
+DATA = ROOT / "data"        # raw inputs: your books, downloaded corpora and lexicons
+RESULTS = ROOT / "results"  # everything computed from them
 PERSONAL = ROOT / "personal"  # your ratings and test results; its own git repo, ignored by this one
-LIBRARY, RATINGS, TESTS = DATA / "library.db", PERSONAL / "ratings.json", PERSONAL / "tests.json"
+LIBRARY, RATINGS, TESTS = RESULTS / "library.db", PERSONAL / "ratings.json", PERSONAL / "tests.json"
 LANG_NAMES = {"en": "English", "ar": "Arabic"}
 DIM_ORDER = ["vocabulary", "word_load", "syntax", "variety", "cohesion", "predictability",
              "morphology", "tashkeel", "register", "readability", "length"]

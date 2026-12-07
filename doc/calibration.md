@@ -4,7 +4,7 @@ How the scorer's anchors and weights were fitted, how well the result predicts d
 
 ## Method
 
-1. **Measure every text** with the same pipeline used on books (`book_difficulty/pipeline.py`). The measures are cached in `data/calibration/`.
+1. **Measure every text** with the same pipeline used on books (`book_difficulty/pipeline.py`). The measures are cached in `results/calibration/`.
 2. **Set each measure's direction** from the research (`doc/research/difficulty-dimensions.md`), not from the corpus. For example, more surprise means harder, and more shared words between sentences means easier.
 3. **Anchor each measure:** its 2nd percentile on Arabic (1st on English, so dense adult classics don't clamp flat at 100) maps to 0 and its 98th (99th on English) to 100, reversed when "easier" is the high end.
    - An earlier 10th/90th choice pushed too many classic novels to 100, so books stopped being told apart.
@@ -100,7 +100,7 @@ How the scorer's anchors and weights were fitted, how well the result predicts d
 | `elg` | 80% / +0.72 | 86% / +0.83 | **88% / +0.87** | 87% / +0.85 |
 | `clear_test` | 65% / +0.43 | 71% / +0.61 | **79% / +0.78** | 78% / +0.76 |
 
-The full report is written to `data/benchmark/report-en.md` and per-text predictions to `data/benchmark/texts-en.csv`.
+The full report is written to `results/benchmark/report-en.md` and per-text predictions to `results/benchmark/texts-en.csv`.
 
 ## Arabic: BAREC corpus (v8)
 
@@ -132,7 +132,7 @@ The full report is written to `data/benchmark/report-en.md` and per-text predict
 | `hindawi` (BAREC mean) | 40 | 75% / +0.72 | 79% / +0.72 | **83% / +0.85** | 82% / +0.82 |
 | `classical` (within-science ladder) | 62 | 62% / +0.29 | 53% / −0.13 | 57% / +0.13 | 57% / +0.12 |
 
-`benchmark.py` writes its report to `data/benchmark/report.md` and `data/benchmark/texts.csv`.
+`benchmark.py` writes its report to `results/benchmark/report.md` and `results/benchmark/texts.csv`.
 
 ## Limits
 

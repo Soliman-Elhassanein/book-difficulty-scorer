@@ -162,22 +162,25 @@ book_difficulty/            the package
   calibrate.py              fitting anchors, dimension weights, and neural blends
   benchmark_en.py           4-set English benchmark (OneStopEnglish, Cambridge, ELG, CLEAR)
   benchmark.py              6-set Arabic benchmark + 28 matn/sharh/mukhtasar pairs
+  standard_ebooks.py        scores the Standard Ebooks catalogue into the same database
   classical_benchmark.json  classical Arabic study ladders and same-content pairs
   weights.json              fitted anchors and dimension weights
 tests/                      pytest suite (50 tests)
 doc/                        documentation and research
-data/                       books (data/books/), lexicons, caches and library.db (gitignored)
+data/                       raw inputs: books (data/books/), lexicons, downloaded corpora (gitignored)
+results/                    computed: library.db, cached measures, benchmark reports (gitignored)
 personal/                   your ratings and test results; its own git repo (gitignored)
 ```
 
 ## Development
 
 ```sh
-uv run pytest                                  # 49 tests
+uv run pytest                                  # 50 tests
 uvx ruff check book_difficulty tests           # lint
 uv run python -m book_difficulty.calibrate     # refit weights; downloads CLEAR and BAREC to data/calibration/
 uv run python -m book_difficulty.benchmark_en  # English benchmark; downloads sets to data/benchmark/
 uv run python -m book_difficulty.benchmark     # Arabic benchmark; downloads sets to data/benchmark/
+uv run python -m book_difficulty.standard_ebooks run  # score the Standard Ebooks catalogue (data/standard-ebooks/)
 ```
 
 After a recalibration, `score.rescore()` updates scores in seconds from saved raw measures whenever scoring version hasn't changed; bumping `score.VERSION[lang]` automatically re-analyzes saved books on next run.
@@ -199,4 +202,4 @@ After a recalibration, `score.rescore()` updates scores in seconds from saved ra
 - **Arabic lexicons & frequency lists:** SAMER Readability Lexicon (MIT repo / NYU research-only), CAMeL CA & MSA Frequency Lists v1.0 (CC BY-SA 4.0)
 - **Benchmarks:** OneStopEnglish (CC BY-SA 4.0), UniversalCEFR (Cambridge Exams / ELG — per source licences), DARES 2.0, Khallaf & Sharoff GLOSS, AraEyebility, Hindawi E-Book Corpus, OpenITI
 
-Only the fitted numbers in `book_difficulty/weights.json` are stored in git. Downloaded corpora, lexicons, books and the scored-book database (`data/library.db`) stay in `data/` (books in `data/books/`), and your ratings and test results in `personal/`; none of these folders are in git.
+Only the fitted numbers in `book_difficulty/weights.json` are stored in git. Books and downloaded corpora and lexicons stay in `data/`, everything computed from them (including the scored-book database `results/library.db`) in `results/`, and your ratings and test results in `personal/`; none of these folders are in git.

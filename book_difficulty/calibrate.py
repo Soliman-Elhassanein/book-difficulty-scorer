@@ -6,7 +6,7 @@
 English: CLEAR corpus, 4,724 passages with teacher-based ease scores (Crossley et al. 2023), CC BY-NC-SA.
 Arabic:  BAREC corpus, 1,922 documents; target = mean of its sentences' 19-level labels
          (Elmadani, Habash & Taha-Thomure 2025), CC BY-SA.
-Measures per passage are cached in data/calibration/, so a re-fit only re-runs the fitting.
+Measures per passage are cached in results/calibration/, so a re-fit only re-runs the fitting.
 """
 import argparse
 import json
@@ -23,7 +23,8 @@ from scipy.stats import pearsonr, spearmanr
 from . import pipeline, score
 
 ROOT = Path(__file__).resolve().parent.parent
-CACHE = ROOT / "data" / "calibration"
+CACHE = ROOT / "data" / "calibration"        # downloaded CLEAR and BAREC
+MEASURES = ROOT / "results" / "calibration"  # their measures, computed once per scorer version
 CLEAR_URL = "https://raw.githubusercontent.com/scrosseye/CLEAR-Corpus/main/CLEAR_corpus_final.xlsx"
 BAREC_URL = "https://huggingface.co/datasets/CAMeL-Lab/BAREC-Corpus-v1.0/resolve/main/data/{}-00000-of-00001.parquet"
 # Direction of each measure, from the research (doc/research/difficulty-dimensions.md): +1 = harder as it
@@ -112,8 +113,8 @@ def _measure_all(lang: str, items: list[dict], workers: int = 1) -> dict:
     if workers > 2 and torch.cuda.is_available():
         print(f"  {lang}: capping GPU workers to 2 to avoid CUDA memory contention")
         workers = 2
-    path = CACHE / f"measures-{lang}-v{score.VERSION[lang]}.json"
-    CACHE.mkdir(parents=True, exist_ok=True)
+    path = MEASURES / f"measures-{lang}-v{score.VERSION[lang]}.json"
+    MEASURES.mkdir(parents=True, exist_ok=True)
     done = json.loads(path.read_text()) if path.exists() else {}
     jobs = [(it["id"], it["text"], lang) for it in items if it["id"] not in done]
     pool = mp.get_context("spawn").Pool(workers) if workers > 1 else None

@@ -1,7 +1,7 @@
 """English benchmark: does the book score rank texts in the same order as learners and teachers do?
 
   uv run python -m book_difficulty.benchmark_en                                   # score with weights.json
-  uv run python -m book_difficulty.benchmark_en --compare data/benchmark/weights-en-v5.json
+  uv run python -m book_difficulty.benchmark_en --compare results/benchmark/weights-en-v5.json
 
 Four sets, each with its own difficulty label (the truth), compared with our book score (the model):
 
@@ -10,8 +10,8 @@ Four sets, each with its own difficulty label (the truth), compared with our boo
   elg         300 balanced UniversalCEFR English passages across heterogeneous sources (A1-C2)
   clear_test  988 held-out CLEAR passages with Info vs Lit category bias breakdown
 
-Sources download to data/benchmark/src/ on first run; texts are measured once and cached in
-data/benchmark/, so scoring with new weights is instant.
+Sources download to data/benchmark/ on first run; texts are measured once and cached in
+results/benchmark/, so scoring with new weights is instant.
 """
 import argparse
 import csv
@@ -27,8 +27,8 @@ from pathlib import Path
 from . import benchmark, calibrate, pipeline, score
 
 ROOT = Path(__file__).resolve().parent.parent
-DIR = ROOT / "data" / "benchmark"
-SRC = DIR / "src"
+DIR = ROOT / "results" / "benchmark"  # measures, reports
+SRC = ROOT / "data" / "benchmark"     # downloaded benchmark sets
 SOURCES = {
     "onestop.zip": "https://github.com/nishkalavallabhi/OneStopEnglishCorpus/archive/refs/heads/master.zip",
     "cambridge_exams.json": "https://huggingface.co/datasets/UniversalCEFR/cambridge_exams_en/resolve/main/cambridge_exams.json",
@@ -147,7 +147,7 @@ def measure(items: list[dict], workers: int) -> dict:
     DIR.mkdir(parents=True, exist_ok=True)
     path = DIR / f"measures-en-v{score.VERSION['en']}.json"
     done = json.loads(path.read_text()) if path.exists() else {}
-    cal_path = calibrate.CACHE / f"measures-en-v{score.VERSION['en']}.json"
+    cal_path = calibrate.MEASURES / f"measures-en-v{score.VERSION['en']}.json"
     if cal_path.exists():
         cal = json.loads(cal_path.read_text())
         for it in items:

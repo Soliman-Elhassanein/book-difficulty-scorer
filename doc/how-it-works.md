@@ -142,7 +142,7 @@ Fits `weights.json` from CLEAR (English) and BAREC (Arabic). The method and resu
 
 - **Directions come from the research.** Each measure's direction is fixed in `DIRECTION`; the data only decides the weights. Where a corpus disagrees with the research, the measure keeps its research direction, and it's listed under `fit.against_research_direction` in `weights.json`.
 - **Every dimension counts.** Each dimension gets at least `MIN_WEIGHT` (5%) of the book score, and the neural `readability` dimension is capped at `MAX_NEURAL_WEIGHT` (30%), fit on a separate dev split via `_neural_blend`.
-- **Measures are cached.** Measures for every passage are saved in `data/calibration/measures-<lang>-v<VERSION>.json`, so refitting is quick.
+- **Measures are cached.** Measures for every passage are saved in `results/calibration/measures-<lang>-v<VERSION>.json`, so refitting is quick.
 
 ### `benchmark.py` and `benchmark_en.py`
 
@@ -162,9 +162,13 @@ This is the `books` command. `analyze(path, library)` is the only entry point th
 
 ## Data files
 
-`data/` and `personal/` are both gitignored.
+Three folders, all gitignored:
 
-**`data/library.db`:** every scored book, in SQLite (`store.py`): your own files (`source = 'local'`) and the Standard Ebooks catalogue (`source = 'standard-ebooks'`). `books` commands only use local books. Open it with any SQLite tool, DuckDB or pandas.
+- **`data/`**: raw inputs you add or the tools download: your books (`data/books/`), lexicons, the CLEAR/BAREC corpora (`data/calibration/`), benchmark sets (`data/benchmark/`) and the Standard Ebooks catalogue (`data/standard-ebooks/`).
+- **`results/`**: everything computed from them: `library.db`, cached passage measures (`results/calibration/`), benchmark measures and reports (`results/benchmark/`). It can all be rebuilt by re-running the tools.
+- **`personal/`**: your ratings and test results.
+
+**`results/library.db`:** every scored book, in SQLite (`store.py`): your own files (`source = 'local'`) and the Standard Ebooks catalogue (`source = 'standard-ebooks'`). `books` commands only use local books. Open it with any SQLite tool, DuckDB or pandas.
 
 ```text
 books     one row per book
@@ -179,7 +183,7 @@ sections  one row per chapter
   book_id → books.id, idx (chapter order), title, words, score, raw_* (the chapter's measures)
 ```
 
-New measures get their column on first save, and an old `data/library.json` is moved in automatically. For example, the hardest chapter of each book:
+New measures get their column on first save, and an old `library.json` next to it is moved in automatically. For example, the hardest chapter of each book:
 
 ```sql
 SELECT b.name, s.title, MAX(s.score) FROM sections s JOIN books b ON b.id = s.book_id GROUP BY b.id;

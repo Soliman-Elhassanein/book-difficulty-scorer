@@ -163,9 +163,10 @@ book_difficulty/            the package
   benchmark_en.py           4-set English benchmark (OneStopEnglish, Cambridge, ELG, CLEAR)
   benchmark.py              6-set Arabic benchmark + 28 matn/sharh/mukhtasar pairs
   standard_ebooks.py        scores the Standard Ebooks catalogue into the same database
+  catalogs.py               genres and reader ratings from Gutenberg, Standard Ebooks, Goodreads, Open Library
   classical_benchmark.json  classical Arabic study ladders and same-content pairs
   weights.json              fitted anchors and dimension weights
-tests/                      pytest suite (50 tests)
+tests/                      pytest suite (51 tests)
 doc/                        documentation and research
 data/                       raw inputs: books (data/books/), lexicons, downloaded corpora (gitignored)
 results/                    computed: library.db, cached measures, benchmark reports (gitignored)
@@ -175,12 +176,13 @@ personal/                   your ratings and test results; its own git repo (git
 ## Development
 
 ```sh
-uv run pytest                                  # 50 tests
+uv run pytest                                  # 51 tests
 uvx ruff check book_difficulty tests           # lint
 uv run python -m book_difficulty.calibrate     # refit weights; downloads CLEAR and BAREC to data/calibration/
 uv run python -m book_difficulty.benchmark_en  # English benchmark; downloads sets to data/benchmark/
 uv run python -m book_difficulty.benchmark     # Arabic benchmark; downloads sets to data/benchmark/
 uv run python -m book_difficulty.standard_ebooks run  # score the Standard Ebooks catalogue (data/standard-ebooks/)
+uv run python -m book_difficulty.catalogs      # add genres and ratings to every scored book (downloads to data/catalogs/)
 ```
 
 After a recalibration, `score.rescore()` updates scores in seconds from saved raw measures whenever scoring version hasn't changed; bumping `score.VERSION[lang]` automatically re-analyzes saved books on next run.
@@ -200,6 +202,7 @@ After a recalibration, `score.rescore()` updates scores in seconds from saved ra
 - **English psycholinguistic lexicons:** Brysbaert concreteness (2014), Brysbaert word prevalence (2019), Kuperman AoA (2012) — non-commercial research use
 - **Neural readability models:** `tareknaous/readabert-en` (Apache-2.0), `CAMeL-Lab/readability-arabertv2-d3tok-reg` (MIT)
 - **Arabic lexicons & frequency lists:** SAMER Readability Lexicon (MIT repo / NYU research-only), CAMeL CA & MSA Frequency Lists v1.0 (CC BY-SA 4.0)
+- **Genres and ratings:** Project Gutenberg catalogue (public domain), Standard Ebooks subjects (public domain), goodbooks-10k (CC BY-SA 4.0), Open Library search API
 - **Benchmarks:** OneStopEnglish (CC BY-SA 4.0), UniversalCEFR (Cambridge Exams / ELG — per source licences), DARES 2.0, Khallaf & Sharoff GLOSS, AraEyebility, Hindawi E-Book Corpus, OpenITI
 
 Only the fitted numbers in `book_difficulty/weights.json` are stored in git. Books and downloaded corpora and lexicons stay in `data/`, everything computed from them (including the scored-book database `results/library.db`) in `results/`, and your ratings and test results in `personal/`; none of these folders are in git.

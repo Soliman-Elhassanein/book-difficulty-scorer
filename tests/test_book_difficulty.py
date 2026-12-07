@@ -520,6 +520,12 @@ def test_store_round_trips_books_and_sections(tmp_path):
     store.save(db, {**en, "score": 50.0, "raw": {"words": 1200}, "sections": en["sections"][:1]})
     again = store.load(db)[en["path"]]
     assert again["score"] == 50.0 and again["raw"] == {"words": 1200} and len(again["sections"]) == 1
+    import sqlite3
+    with sqlite3.connect(db) as con:  # a column added by catalogs.py survives re-scoring the book
+        con.execute("ALTER TABLE books ADD COLUMN genres TEXT")
+        con.execute("UPDATE books SET genres = 'fiction' WHERE path = ?", (en["path"],))
+    store.save(db, en)
+    assert store.load(db)[en["path"]]["genres"] == "fiction"
     se = {**ar, "path": "https://example.org/se-book", "link": "https://example.org/se-book"}
     store.save(db, se, "standard-ebooks")  # one file, but each source loads on its own
     assert store.load(db, "standard-ebooks") == {se["path"]: se} and se["path"] not in store.load(db)
@@ -530,3 +536,15 @@ def test_store_moves_an_old_json_library_in(tmp_path):
             "dims": {}, "raw": {"words": 10}, "coverage": {}, "sections": []}
     (tmp_path / "library.json").write_text(json.dumps({book["path"]: book}))
     assert store.load(tmp_path / "library.db") == {book["path"]: book}
+
+
+def test_catalog_matching_reads_messy_file_names():
+    from book_difficulty import catalogs
+    assert catalogs._from_name({"name": "A Quiet Novel (Jane Doe) (Z-Library)"}) == ("A Quiet Novel", "Jane Doe")
+    assert catalogs._from_name({"name": "Doe, Jane (An Essay on Doors (essay) v3.0)(—) (Z-Library)"}) == \
+        ("An Essay on Doors", "Doe, Jane")
+    assert catalogs._from_name({"name": "Pride and Prejudice - Jane Austen"}) == ("Pride and Prejudice", "Jane Austen")
+    assert catalogs._main_title("The Shadow of the Wind (The Cemetery of Forgotten Books, #1)") == "shadow of the wind"
+    gutenberg = catalogs._surnames("Dostoyevsky, Fyodor, 1821-1881")
+    assert catalogs._same_author(gutenberg, catalogs._surnames("Fyodor Dostoevsky, Richard Pevear"))
+    assert catalogs._genre_labels(["fiction"], ["Category: Novels"], ["fiction", "classics"]) == "fiction; novels; classics"

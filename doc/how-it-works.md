@@ -164,7 +164,7 @@ This is the `books` command. `analyze(path, library)` is the only entry point th
 
 Three folders, all gitignored:
 
-- **`data/`**: raw inputs you add or the tools download: your books (`data/books/`), lexicons, the CLEAR/BAREC corpora (`data/calibration/`), benchmark sets (`data/benchmark/`) and the Standard Ebooks catalogue (`data/standard-ebooks/`).
+- **`data/`**: raw inputs you add or the tools download: your books (`data/books/`), catalogues (`data/catalogs/`), lexicons, the CLEAR/BAREC corpora (`data/calibration/`), benchmark sets (`data/benchmark/`) and the Standard Ebooks catalogue (`data/standard-ebooks/`).
 - **`results/`**: everything computed from them: `library.db`, cached passage measures (`results/calibration/`), benchmark measures and reports (`results/benchmark/`). It can all be rebuilt by re-running the tools.
 - **`personal/`**: your ratings and test results.
 
@@ -181,6 +181,23 @@ books     one row per book
   cov_*        cov_1000 … cov_100000: share of the book's words covered by the top N words
 sections  one row per chapter
   book_id → books.id, idx (chapter order), title, words, score, raw_* (the chapter's measures)
+```
+
+`catalogs.py` adds two searchable catalogue tables and genre/rating columns:
+
+```text
+gutenberg  every Project Gutenberg book (~75k): id, title, authors, language, issued, subjects, bookshelves
+goodreads  the 10,000 most-rated Goodreads books: goodreads_id, title, authors, year, rating, ratings_count, tags
+books      + genres         every source's labels in one lowercase list ("fiction; mystery; classics; …")
+           + rating, rating_count, rating_source   Goodreads, else Open Library when 20+ people rated it
+           + se_subjects, gutenberg_*, goodreads_*, openlibrary_*   each source's own match
+```
+
+Books are matched by title (without subtitle or series) plus author surname, allowing spelling drift (Dostoevsky / Dostoyevsky). Goodreads data stops in 2017, so newer books get their genres and rating from Open Library. Re-run `uv run python -m book_difficulty.catalogs` after scoring new books; re-scoring a book keeps its genre and rating columns. For example, mysteries a little above level 31, best rated first:
+
+```sql
+SELECT name, round(score, 1) AS score, rating FROM books
+WHERE genres LIKE '%mystery%' AND score BETWEEN 33 AND 36 ORDER BY rating DESC;
 ```
 
 New measures get their column on first save, and an old `library.json` next to it is moved in automatically. For example, the hardest chapter of each book:

@@ -63,7 +63,9 @@ def _nested(row: sqlite3.Row, groups: dict) -> dict:
 def _upsert(db: sqlite3.Connection, book: dict, source: str) -> None:
     row = {**_flat(book, GROUPS), "source": source}
     _add_columns(db, "books", row)
-    cols = [c for c in _columns(db, "books") if c != "id"]  # every column, so a dropped measure becomes NULL
+    # the book's own fields, plus every measure column so a dropped measure becomes NULL; other columns
+    # (genres and ratings added by catalogs.py) are left as they are
+    cols = [c for c in _columns(db, "books") if c in row or c.startswith(tuple(GROUPS))]
     names = ", ".join(f'"{c}"' for c in cols)
     db.execute(f"INSERT INTO books ({names}) VALUES ({', '.join('?' * len(cols))}) "
                f"ON CONFLICT(path) DO UPDATE SET {', '.join(f'"{c}" = excluded."{c}"' for c in cols if c != 'path')}",

@@ -103,7 +103,8 @@ def download() -> None:
 # ---- titles and authors ----
 
 def _norm(text: str) -> str:
-    text = unicodedata.normalize("NFKD", text or "").encode("ascii", "ignore").decode().lower().replace("&", " and ")
+    text = re.sub(r"['\u2018\u2019`]", "", text or "")  # "Alice's" and "Alice’s" both become "alices"
+    text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode().lower().replace("&", " and ")
     text = re.sub(r"[^a-z0-9 ]+", " ", text)
     return re.sub(r"^(the|a|an) ", "", " ".join(text.split()))
 

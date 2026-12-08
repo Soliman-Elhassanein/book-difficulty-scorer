@@ -255,10 +255,11 @@ def _version() -> str:
     return f"v{score.VERSION['en']}"
 
 
-def _scored_links() -> set[str]:
+def _scored_links(cat=None) -> set[str]:
     """Books already scored by this version of the English scorer (older ones get re-scored)."""
     from book_difficulty import store
-    return {k for k, b in store.load(LIBRARY_FILE, SOURCE).items() if b.get("stamp") == _version()}
+    cat = cat or sys.modules[__name__]
+    return {k for k, b in store.load(LIBRARY_FILE, cat.SOURCE).items() if b.get("stamp") == _version()}
 
 
 def cmd_check_sample(_args) -> None:
@@ -310,7 +311,10 @@ def cmd_check_sample(_args) -> None:
         print(f"  sample headings (last 5): {[t for t, _ in chapters[-5:]]}")
 
 
-def cmd_worker(args) -> None:
+def cmd_worker(args, cat=None) -> None:
+    """Score this worker's share of a catalogue. `cat` is the catalogue's module (this one, or gutenberg.py):
+    it provides SOURCE, SHARDS_DIR, FAILURES_FILE, load_rows() and score_row(row, cal_id); rows key on "link"."""
+    cat = cat or sys.modules[__name__]
     os.environ["OMP_NUM_THREADS"] = "2"
     os.environ["OPENBLAS_NUM_THREADS"] = "2"
     os.environ["MKL_NUM_THREADS"] = "2"
@@ -321,13 +325,13 @@ def cmd_worker(args) -> None:
     from book_difficulty import cli
 
     k, n = args.worker_id, args.workers
-    shard_path = SHARDS_DIR / f"lib-{k}.json"
-    fail_path = SHARDS_DIR / f"fail-{k}.json"
+    shard_path = cat.SHARDS_DIR / f"lib-{k}.json"
+    fail_path = cat.SHARDS_DIR / f"fail-{k}.json"
     shard = _load_json(shard_path)
     fails = _load_json(fail_path)
 
-    done_links = _scored_links() | set(shard)
-    rows = [r for r in load_english_rows() if r["link"] not in done_links]
+    done_links = _scored_links(cat) | set(shard)
+    rows = [r for r in cat.load_rows() if r["link"] not in done_links]
     rows.sort(key=lambda r: -len(r.get("text") or ""))
     mine = rows[k::n]
     del rows  # every worker reads the whole catalogue (~1.2 GB of text); keep only its own share
@@ -341,7 +345,7 @@ def cmd_worker(args) -> None:
             continue
         t0 = time.time()
         try:
-            shard[link] = _score_row(row, cal_id)
+            shard[link] = cat.score_row(row, cal_id)
             fails.pop(link, None)
             print(
                 f"DONE {row['title']} | {shard[link]['form']} | {shard[link]['score']:.1f} | {time.time() - t0:.1f}s",
@@ -363,18 +367,19 @@ def cmd_worker(args) -> None:
     print(f"worker {k}: finished ({len(shard)} scored, {len(fails)} failed)", flush=True)
 
 
-def cmd_run(args) -> None:
-    SHARDS_DIR.mkdir(parents=True, exist_ok=True)
+def cmd_run(args, cat=None) -> None:
+    cat = cat or sys.modules[__name__]
+    cat.SHARDS_DIR.mkdir(parents=True, exist_ok=True)
     from book_difficulty import store
 
-    existing = {k: None for k in _scored_links()}
-    for p in SHARDS_DIR.glob("lib-*.json"):
+    existing = {k: None for k in _scored_links(cat)}
+    for p in cat.SHARDS_DIR.glob("lib-*.json"):
         existing.update(_load_json(p))
 
-    all_rows = load_english_rows()
+    all_rows = cat.load_rows()
     remaining = [r for r in all_rows if r["link"] not in existing]
     print(
-        f"English Standard Ebooks: {len(all_rows)} total, {len(existing)} cached, {len(remaining)} to score "
+        f"{cat.SOURCE}: {len(all_rows)} total, {len(existing)} cached, {len(remaining)} to score "
         f"with {args.workers} workers.",
         file=sys.stderr,
         flush=True,
@@ -394,7 +399,7 @@ def cmd_run(args) -> None:
             n_workers = min(args.workers, len(remaining))
             for k in range(n_workers):
                 p = subprocess.Popen(
-                    [sys.executable, "-u", str(Path(__file__).resolve()), "_worker", str(k), str(n_workers)],
+                    [sys.executable, "-u", str(Path(cat.__file__).resolve()), "_worker", str(k), str(n_workers)],
                     stdout=subprocess.PIPE,
                     stderr=subprocess.STDOUT,
                     text=True,
@@ -442,20 +447,20 @@ def cmd_run(args) -> None:
                 except subprocess.TimeoutExpired:
                     p.kill()
 
-    for p in sorted(SHARDS_DIR.glob("lib-*.json")):
-        store.save_all(LIBRARY_FILE, _load_json(p).values(), SOURCE)
-    merged = store.load(LIBRARY_FILE, SOURCE)
+    for p in sorted(cat.SHARDS_DIR.glob("lib-*.json")):
+        store.save_all(LIBRARY_FILE, _load_json(p).values(), cat.SOURCE)
+    merged = store.load(LIBRARY_FILE, cat.SOURCE)
 
-    failures = _load_json(FAILURES_FILE)
-    for p in sorted(SHARDS_DIR.glob("fail-*.json")):
+    failures = _load_json(cat.FAILURES_FILE)
+    for p in sorted(cat.SHARDS_DIR.glob("fail-*.json")):
         failures.update(_load_json(p))
     if failures:
-        _atomic_write_json(FAILURES_FILE, failures)
-    elif FAILURES_FILE.exists():
-        FAILURES_FILE.unlink()
+        _atomic_write_json(cat.FAILURES_FILE, failures)
+    elif cat.FAILURES_FILE.exists():
+        cat.FAILURES_FILE.unlink()
 
     if worker_failures == 0:
-        shutil.rmtree(SHARDS_DIR, ignore_errors=True)
+        shutil.rmtree(cat.SHARDS_DIR, ignore_errors=True)
 
     print(
         f"Finished in {(time.time() - t_start) / 60:.1f}m: {len(merged)}/{len(all_rows)} scored, "
@@ -465,6 +470,10 @@ def cmd_run(args) -> None:
     )
     if worker_failures:
         sys.exit(1)
+
+
+load_rows = load_english_rows  # the names cmd_run / cmd_worker look up on a catalogue module
+score_row = _score_row
 
 
 def main() -> None:

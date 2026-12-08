@@ -1,113 +1,115 @@
 # Example scores
 
-Scores for public-domain books, to show what the tool produces: 100 classics from Project Gutenberg (English v7) and *Kalila wa Dimna* from Arabic Wikisource (Arabic v8). Scores are 0–100, higher = harder; see [how-it-works.md](how-it-works.md) for the dimensions and [calibration.md](calibration.md) for the weights. Every dimension counts toward the score.
+Scores for public-domain books, to show what the tool produces: 100 classics from Project Gutenberg (English, calibration v8) and *Kalila wa Dimna* from Arabic Wikisource (Arabic v8). Scores are 0–100, higher = harder. See [how-it-works.md](how-it-works.md) for the measures and [training.md](training.md) for how the English weights were fitted.
+
+**English** books are scored on 17 components plus length (see [training.md](training.md)). The table shows the three components that add the most to each book's score (weight × component score), the estimated Lexile and ATOS (our estimates in those systems' units, not official measures; see [external-benchmark.md](external-benchmark.md)), and the hardest chapter. Every book in the library database stores all 18 component scores (`dim_*`) and their raw measures (`raw_*`).
 
 These have no reader level or verdicts; run `books check FILE` or `books next` to see books against *your* level.
 
 ## English (100 books)
 
-| # | Book | Score | Vocabulary | Word load | Syntax | Variety | Cohesion | Predictability | Readability | Words | Hardest part |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | The Wonderful Wizard of Oz - L. Frank Baum | 36.7 | 16 | 29 | 34 | 39 | 63 | 35 | 50 | 39,741 | Chapter XIII (38) |
-| 2 | Grimms’ Fairy Tales - Brothers Grimm | 39.7 | 18 | 29 | 36 | 36 | 56 | 41 | 55 | 101,625 | Part 1 (50) |
-| 3 | The Yellow Wallpaper - Charlotte Perkins Gilman | 40.6 | 24 | 45 | 26 | 35 | 61 | 58 | 45 | 6,146 | Part 1 (47) |
-| 4 | Alice’s Adventures in Wonderland - Lewis Carroll | 41.0 | 19 | 37 | 33 | 38 | 61 | 50 | 52 | 26,661 | CHAPTER III. (44) |
-| 5 | The Secret Garden - Frances Hodgson Burnett | 42.1 | 28 | 34 | 24 | 33 | 68 | 62 | 45 | 80,787 | CHAPTER I. (47) |
-| 6 | A Little Princess - Frances Hodgson Burnett | 42.3 | 25 | 40 | 28 | 37 | 70 | 53 | 46 | 66,821 | Part 6 (46) |
-| 7 | The Importance of Being Earnest - Oscar Wilde | 42.6 | 49 | 57 | 13 | 40 | 75 | 58 | 23 | 20,572 | Part 7 (50) |
-| 8 | Through the Looking-Glass - Lewis Carroll | 43.0 | 22 | 34 | 26 | 41 | 64 | 70 | 50 | 29,971 | Opening (53) |
-| 9 | Black Beauty - Anna Sewell | 43.4 | 17 | 36 | 42 | 42 | 65 | 48 | 54 | 60,134 | Part III (42) |
-| 10 | Metamorphosis - Franz Kafka | 43.9 | 22 | 38 | 46 | 52 | 63 | 45 | 55 | 21,996 | Part 6 (46) |
-| 11 | Pygmalion - George Bernard Shaw | 44.2 | 39 | 52 | 16 | 38 | 73 | 79 | 23 | 33,675 | Opening (71) |
-| 12 | The Trial - Franz Kafka | 45.2 | 22 | 47 | 39 | 41 | 59 | 44 | 54 | 82,750 | Chapter Two (48) |
-| 13 | The Picture of Dorian Gray - Oscar Wilde | 45.6 | 32 | 52 | 24 | 39 | 78 | 52 | 46 | 79,562 | CHAPTER XI. (64) |
-| 14 | Dubliners - James Joyce | 45.9 | 31 | 44 | 27 | 41 | 74 | 60 | 50 | 67,784 | Part 11 (52) |
-| 15 | The Jungle Book - Rudyard Kipling | 46.0 | 25 | 28 | 32 | 44 | 74 | 79 | 52 | 51,612 | Part 15 (54) |
-| 16 | Peter Pan - J. M. Barrie | 46.1 | 29 | 42 | 28 | 43 | 64 | 66 | 52 | 47,336 | Chapter XII. (62) |
-| 17 | Anne of Green Gables - L. M. Montgomery | 46.3 | 29 | 47 | 29 | 46 | 66 | 60 | 46 | 102,589 | CHAPTER IX. Mrs. Rachel Lynde Is Properl (54) |
-| 18 | The Adventures of Sherlock Holmes - Arthur Conan Doyle | 47.4 | 30 | 49 | 33 | 50 | 73 | 48 | 53 | 104,698 | Part 18 (52) |
-| 19 | The Sign of the Four - Arthur Conan Doyle | 47.5 | 31 | 49 | 29 | 53 | 74 | 58 | 51 | 43,225 | Chapter I (56) |
-| 20 | The Mysterious Affair at Styles - Agatha Christie | 47.8 | 33 | 54 | 23 | 47 | 74 | 61 | 48 | 56,510 | CHAPTER XI. (50) |
-| 21 | Dracula - Bram Stoker | 47.9 | 28 | 46 | 33 | 41 | 67 | 58 | 54 | 160,642 | CHAPTER XVIII (52) |
-| 22 | The Great Gatsby - F. Scott Fitzgerald | 48.2 | 30 | 44 | 29 | 58 | 74 | 68 | 50 | 48,428 | Part 1 (58) |
-| 23 | Adventures of Huckleberry Finn - Mark Twain | 48.3 | 34 | 33 | 32 | 27 | 60 | 85 | 51 | 111,704 | CHAPTER XXI. (54) |
-| 24 | The Awakening - Kate Chopin | 48.7 | 34 | 50 | 28 | 50 | 78 | 62 | 51 | 64,178 | Part 2 (57) |
-| 25 | The Hound of the Baskervilles - Arthur Conan Doyle | 48.8 | 31 | 54 | 33 | 49 | 73 | 52 | 54 | 59,342 | Chapter 2. (57) |
-| 26 | Crime and Punishment - Fyodor Dostoevsky | 48.8 | 31 | 52 | 24 | 37 | 69 | 68 | 47 | 204,732 | CHAPTER II (57) |
-| 27 | White Fang - Jack London | 48.9 | 39 | 50 | 27 | 36 | 73 | 62 | 53 | 72,923 | CHAPTER III (56) |
-| 28 | The Prophet - Kahlil Gibran | 49.0 | 33 | 49 | 26 | 17 | 60 | 60 | 78 | 12,524 | Part 2 (52) |
-| 29 | The Jungle - Upton Sinclair | 49.3 | 30 | 45 | 41 | 35 | 71 | 54 | 58 | 150,946 | CHAPTER XXXI (54) |
-| 30 | The Idiot - Fyodor Dostoevsky | 49.3 | 28 | 54 | 28 | 43 | 68 | 60 | 51 | 243,580 | PART II (48) |
-| 31 | The Invisible Man - H. G. Wells | 49.4 | 38 | 45 | 25 | 45 | 73 | 78 | 48 | 48,669 | CHAPTER XXVI. (57) |
-| 32 | A Study in Scarlet - Arthur Conan Doyle | 49.6 | 35 | 52 | 32 | 53 | 78 | 55 | 55 | 43,597 | CHAPTER II. (54) |
-| 33 | The Brothers Karamazov - Fyodor Dostoevsky | 49.7 | 30 | 55 | 26 | 32 | 65 | 67 | 49 | 351,909 | Chapter VI. (60) |
-| 34 | The Adventures of Tom Sawyer - Mark Twain | 50.1 | 35 | 47 | 28 | 42 | 69 | 74 | 51 | 71,653 | CHAPTER XXI (66) |
-| 35 | Anna Karenina - Leo Tolstoy | 50.1 | 28 | 52 | 32 | 37 | 69 | 62 | 54 | 351,442 | Chapter 14 (61) |
-| 36 | Notes from the Underground - Fyodor Dostoevsky | 50.5 | 37 | 63 | 30 | 33 | 63 | 60 | 52 | 44,351 | Part 3 (62) |
-| 37 | Siddhartha - Hermann Hesse | 50.7 | 25 | 48 | 37 | 18 | 65 | 64 | 75 | 39,311 | Part 7 (56) |
-| 38 | The Analects - Confucius | 50.8 | 33 | 64 | 22 | 17 | 57 | 70 | 61 | 28,698 | CHAPTER I. 1. The Master said, 'Is it no (60) |
-| 39 | Treasure Island - Robert Louis Stevenson | 50.9 | 33 | 43 | 32 | 49 | 73 | 75 | 56 | 68,633 | PART FIVE--My Sea Adventure (53) |
-| 40 | A Room with a View - E. M. Forster | 51.4 | 32 | 54 | 21 | 52 | 72 | 82 | 49 | 66,781 | Chapter X (56) |
-| 41 | Narrative of the Life of Frederick Douglass - Frederick Douglass | 51.5 | 35 | 61 | 40 | 36 | 73 | 47 | 62 | 40,635 | Opening (67) |
-| 42 | The Call of the Wild - Jack London | 51.6 | 37 | 46 | 34 | 48 | 78 | 70 | 59 | 32,028 | Chapter III. The Dominant Primordial Bea (56) |
-| 43 | A Christmas Carol - Charles Dickens | 52.2 | 32 | 46 | 32 | 45 | 72 | 69 | 72 | 28,752 | Part 5 (59) |
-| 44 | The Time Machine - H. G. Wells | 52.8 | 38 | 54 | 32 | 51 | 76 | 66 | 61 | 32,749 | Part 6 (58) |
-| 45 | Herland - Charlotte Perkins Gilman | 53.0 | 30 | 57 | 33 | 55 | 70 | 76 | 53 | 53,161 | CHAPTER 7. (60) |
-| 46 | War and Peace - Leo Tolstoy | 53.4 | 35 | 54 | 35 | 39 | 72 | 65 | 58 | 565,775 | CHAPTER I (63) |
-| 47 | Little Women - Louisa May Alcott | 53.9 | 29 | 48 | 38 | 69 | 71 | 71 | 57 | 186,013 | CHAPTER THIRTY-SEVEN (64) |
-| 48 | Jude the Obscure - Thomas Hardy | 54.1 | 35 | 55 | 33 | 54 | 75 | 72 | 54 | 146,273 | Part Second AT CHRISTMINSTER (64) |
-| 49 | The Wind in the Willows - Kenneth Grahame | 54.2 | 34 | 45 | 36 | 54 | 76 | 69 | 71 | 59,449 | Part 14 (61) |
-| 50 | The War of the Worlds - H. G. Wells | 54.5 | 40 | 48 | 35 | 50 | 78 | 73 | 63 | 60,505 | Part 14 (63) |
-| 51 | Great Expectations - Charles Dickens | 54.8 | 32 | 51 | 38 | 37 | 68 | 61 | 76 | 184,084 | Chapter XXXIV. (63) |
-| 52 | The Odyssey - Homer | 54.8 | 29 | 43 | 50 | 49 | 65 | 55 | 82 | 129,496 | Opening (62) |
-| 53 | Heart of Darkness - Joseph Conrad | 54.8 | 38 | 54 | 31 | 52 | 76 | 77 | 61 | 38,654 | Part 6 (60) |
-| 54 | The Red Badge of Courage - Stephen Crane | 54.9 | 48 | 54 | 24 | 55 | 83 | 81 | 53 | 46,146 | Chapter XXII. (63) |
-| 55 | David Copperfield - Charles Dickens | 56.0 | 33 | 52 | 38 | 43 | 70 | 64 | 73 | 353,507 | CHAPTER 49. I AM INVOLVED IN MYSTERY (64) |
-| 56 | Strange Case of Dr Jekyll and Mr Hyde - Robert Louis Stevenson | 56.3 | 37 | 56 | 42 | 48 | 74 | 62 | 76 | 25,685 | Part 7 (60) |
-| 57 | The Sorrows of Young Werther - Johann Wolfgang von Goethe | 56.3 | 38 | 62 | 33 | 54 | 76 | 58 | 76 | 42,572 | Part 11 (62) |
-| 58 | Oliver Twist - Charles Dickens | 56.7 | 37 | 52 | 39 | 57 | 75 | 62 | 74 | 157,793 | Opening (73) |
-| 59 | The Three Musketeers - Alexandre Dumas | 56.8 | 35 | 58 | 34 | 40 | 71 | 64 | 73 | 227,897 | Opening (63) |
-| 60 | Fathers and Sons - Ivan Turgenev | 57.2 | 42 | 60 | 31 | 57 | 68 | 69 | 69 | 80,287 | Part 12 (69) |
-| 61 | A Tale of Two Cities - Charles Dickens | 57.3 | 36 | 52 | 38 | 39 | 72 | 72 | 75 | 136,461 | CHAPTER IV. (62) |
-| 62 | Robinson Crusoe - Daniel Defoe | 57.3 | 27 | 50 | 68 | 34 | 57 | 45 | 88 | 121,212 | CHAPTER XII. A CAVE RETREAT (62) |
-| 63 | Madame Bovary - Gustave Flaubert | 57.7 | 40 | 48 | 32 | 63 | 78 | 77 | 72 | 116,281 | Chapter Fourteen (63) |
-| 64 | Candide - Voltaire | 57.8 | 39 | 58 | 39 | 40 | 76 | 68 | 76 | 35,708 | Part 4 (61) |
-| 65 | The Turn of the Screw - Henry James | 58.0 | 30 | 59 | 36 | 43 | 69 | 80 | 75 | 42,564 | Part 6 (62) |
-| 66 | Northanger Abbey - Jane Austen | 58.5 | 36 | 63 | 45 | 54 | 70 | 58 | 75 | 77,395 | CHAPTER 23 (68) |
-| 67 | The Iliad - Homer | 58.7 | 35 | 44 | 52 | 44 | 65 | 66 | 86 | 154,094 | BOOK XVII. (61) |
-| 68 | The Count of Monte Cristo - Alexandre Dumas | 58.8 | 36 | 58 | 41 | 49 | 71 | 62 | 77 | 460,913 | Chapter 6. The Deputy Procureur du Roi (72) |
-| 69 | Emma - Jane Austen | 59.1 | 33 | 64 | 43 | 45 | 71 | 64 | 75 | 156,058 | CHAPTER XIV (66) |
-| 70 | The Age of Innocence - Edith Wharton | 59.1 | 37 | 55 | 42 | 63 | 74 | 68 | 76 | 101,879 | Part 1 (68) |
-| 71 | The Republic - Plato | 59.2 | 35 | 70 | 47 | 28 | 65 | 54 | 79 | 124,813 | Opening (67) |
-| 72 | Pride and Prejudice - Jane Austen | 59.5 | 37 | 67 | 42 | 54 | 71 | 55 | 77 | 125,958 | CHAPTER XXXVI. (72) |
-| 73 | Les Misérables - Victor Hugo | 59.7 | 44 | 59 | 33 | 35 | 81 | 72 | 74 | 567,201 | CHAPTER IV (69) |
-| 74 | Wuthering Heights - Emily Brontë | 60.1 | 42 | 58 | 31 | 66 | 76 | 78 | 72 | 116,230 | CHAPTER I (70) |
-| 75 | Sense and Sensibility - Jane Austen | 60.1 | 36 | 67 | 48 | 52 | 72 | 56 | 77 | 118,389 | CHAPTER XXIII. (67) |
-| 76 | Persuasion - Jane Austen | 60.1 | 33 | 64 | 47 | 48 | 74 | 65 | 77 | 83,604 | CHAPTER IV. (70) |
-| 77 | Frankenstein - Mary Shelley | 60.4 | 44 | 69 | 42 | 52 | 74 | 51 | 82 | 75,117 | Chapter 2 (67) |
-| 78 | The Mayor of Casterbridge - Thomas Hardy | 61.0 | 40 | 55 | 36 | 62 | 75 | 82 | 76 | 117,101 | Part 36 (67) |
-| 79 | Jane Eyre - Charlotte Brontë | 61.1 | 40 | 58 | 38 | 51 | 75 | 74 | 77 | 186,572 | CHAPTER VII (68) |
-| 80 | The Art of War - Sun Tzu | 61.3 | 44 | 70 | 42 | 49 | 70 | 75 | 66 | 53,523 | Chapter VIII. VARIATION OF TACTICS (68) |
-| 81 | Tess of the d’Urbervilles - Thomas Hardy | 61.6 | 43 | 56 | 38 | 58 | 74 | 79 | 76 | 151,998 | Chapter LIX (60) |
-| 82 | Middlemarch - George Eliot | 62.0 | 36 | 63 | 45 | 58 | 73 | 65 | 79 | 316,707 | CHAPTER XXIX. (72) |
-| 83 | Walden - Henry David Thoreau | 62.6 | 40 | 54 | 52 | 52 | 70 | 73 | 83 | 116,124 | Part 33 (67) |
-| 84 | The Complete Works of William Shakespeare - William Shakespeare | 62.6 | 56 | 58 | 16 | 49 | 70 | 100 | 70 | 957,313 | ACT V (69) |
-| 85 | Ulysses - James Joyce | 62.9 | 68 | 52 | 20 | 58 | 81 | 100 | 62 | 263,582 | Part 78 (85) |
-| 86 | The Souls of Black Folk - W. E. B. Du Bois | 63.5 | 40 | 60 | 49 | 42 | 74 | 77 | 85 | 68,909 | Part 18 (70) |
-| 87 | Gulliver’s Travels - Jonathan Swift | 65.0 | 42 | 61 | 61 | 63 | 74 | 61 | 87 | 105,217 | Opening (73) |
-| 88 | The Prince - Niccolò Machiavelli | 65.1 | 39 | 70 | 64 | 35 | 64 | 61 | 91 | 49,725 | CHAPTER XV. (75) |
-| 89 | The Last of the Mohicans - James Fenimore Cooper | 65.7 | 43 | 62 | 52 | 64 | 77 | 68 | 88 | 148,771 | CHAPTER XII. (71) |
-| 90 | Thus Spake Zarathustra - Friedrich Nietzsche | 66.0 | 61 | 61 | 28 | 34 | 60 | 100 | 82 | 111,847 | Chapter XXXIV. Self-Surpassing. (71) |
-| 91 | Leaves of Grass - Walt Whitman | 67.1 | 47 | 54 | 48 | 21 | 79 | 100 | 88 | 122,210 | BOOK XXXI (76) |
-| 92 | Bhagavad Gita - Vyasa | 67.3 | 55 | 66 | 30 | 49 | 78 | 100 | 87 | 20,157 | Opening (71) |
-| 93 | Don Quixote - Miguel de Cervantes | 67.4 | 39 | 60 | 68 | 42 | 68 | 70 | 91 | 428,790 | CHAPTER XLVI. (72) |
-| 94 | Meditations - Marcus Aurelius | 67.7 | 54 | 73 | 44 | 35 | 59 | 79 | 90 | 71,671 | Part 3 (76) |
-| 95 | The Scarlet Letter - Nathaniel Hawthorne | 68.0 | 51 | 67 | 49 | 80 | 73 | 72 | 87 | 84,099 | Part 2 (74) |
-| 96 | Moby Dick - Herman Melville | 69.5 | 54 | 56 | 46 | 66 | 67 | 100 | 82 | 214,644 | CHAPTER XLI. (82) |
-| 97 | The Divine Comedy - Dante Alighieri | 73.2 | 57 | 61 | 38 | 100 | 67 | 100 | 97 | 103,947 | CANTO XXIII (78) |
-| 98 | The Canterbury Tales - Geoffrey Chaucer | 74.0 | 74 | 64 | 39 | 47 | 70 | 100 | 92 | 275,781 | Part 62 (79) |
-| 99 | Leviathan - Thomas Hobbes | 75.8 | 76 | 70 | 64 | 18 | 57 | 83 | 100 | 212,399 | CHAPTER XII. OF RELIGION (82) |
-| 100 | Beyond Good and Evil - Friedrich Nietzsche | 77.7 | 59 | 83 | 62 | 44 | 73 | 96 | 94 | 63,217 | CHAPTER VI. WE SCHOLARS (81) |
+| # | Book | Score | Est. Lexile | Est. ATOS | Words | Biggest factors (component score) | Hardest part |
+|---|---|---|---|---|---|---|---|
+| 1 | The Wonderful Wizard of Oz - L. Frank Baum | 48.3 | 1041 | 6.3 | 39,741 | long book (62), the hardest sentences (neural model) (66), abstract words (41) | Chapter XIII (46) |
+| 2 | The Yellow Wallpaper - Charlotte Perkins Gilman | 48.5 | 934 | 5.6 | 6,146 | unpredictable phrasing (58), the hardest sentences (neural model) (66), a layer of very late-learned words (48) | Part 1 (63) |
+| 3 | Alice’s Adventures in Wonderland - Lewis Carroll | 53.5 | 1030 | 6.3 | 26,661 | long book (54), the hardest sentences (neural model) (67), unpredictable phrasing (50) | CHAPTER III. (59) |
+| 4 | Grimms’ Fairy Tales - Brothers Grimm | 54.9 | 1133 | 7.2 | 101,625 | long book (81), the hardest sentences (neural model) (67), unpredictable phrasing (41) | Part 1 (58) |
+| 5 | The Importance of Being Earnest - Oscar Wilde | 55.3 | 610 | 6.4 | 20,572 | abstract words (73), a layer of very late-learned words (55), unpredictable phrasing (58) | Part 7 (66) |
+| 6 | Through the Looking-Glass - Lewis Carroll | 56.1 | 933 | 5.8 | 29,971 | unpredictable phrasing (70), long book (56), the hardest sentences (neural model) (67) | Opening (68) |
+| 7 | Metamorphosis - Franz Kafka | 57.2 | 1220 | 7.6 | 21,996 | long book (50), the hardest sentences (neural model) (67), unpredictable phrasing (45) | Part 6 (59) |
+| 8 | The Secret Garden - Frances Hodgson Burnett | 57.6 | 890 | 6.2 | 80,787 | long book (77), unpredictable phrasing (62), the hardest sentences (neural model) (66) | CHAPTER I. (58) |
+| 9 | Pygmalion - George Bernard Shaw | 58.5 | 700 | 6.5 | 33,675 | unpredictable phrasing (79), long book (58), a layer of very late-learned words (57) | Opening (98) |
+| 10 | A Little Princess - Frances Hodgson Burnett | 58.8 | 924 | 6.7 | 66,821 | long book (73), unpredictable phrasing (53), the hardest sentences (neural model) (66) | Part 7 (58) |
+| 11 | Black Beauty - Anna Sewell | 59.4 | 1158 | 7.3 | 60,134 | long book (70), the hardest sentences (neural model) (67), unpredictable phrasing (48) | Part II (54) |
+| 12 | The Prophet - Kahlil Gibran | 59.4 | 1053 | 6.6 | 12,524 | the hardest sentences (neural model) (100), a layer of very late-learned words (58), unpredictable phrasing (60) | Part 3 (64) |
+| 13 | The Jungle Book - Rudyard Kipling | 59.8 | 1014 | 6.3 | 51,612 | long book (67), unpredictable phrasing (79), the hardest sentences (neural model) (67) | Part 15 (66) |
+| 14 | Peter Pan - J. M. Barrie | 62.4 | 982 | 6.7 | 47,336 | long book (66), unpredictable phrasing (66), the hardest sentences (neural model) (67) | Chapter XII. (84) |
+| 15 | Dubliners - James Joyce | 63.3 | 944 | 7.1 | 67,784 | long book (73), unpredictable phrasing (60), a layer of very late-learned words (54) | Part 16 (70) |
+| 16 | The Trial - Franz Kafka | 64.1 | 1096 | 8.1 | 82,750 | long book (77), the hardest sentences (neural model) (67), abstract words (59) | Chapter Seven (62) |
+| 17 | Adventures of Huckleberry Finn - Mark Twain | 64.7 | 1069 | 7.0 | 111,704 | long book (83), unpredictable phrasing (85), the hardest sentences (neural model) (67) | CHAPTER XXI. (66) |
+| 18 | The Picture of Dorian Gray - Oscar Wilde | 65.1 | 866 | 7.3 | 79,562 | long book (76), a layer of very late-learned words (58), the hardest sentences (neural model) (67) | CHAPTER XI. (85) |
+| 19 | The Sign of the Four - Arthur Conan Doyle | 65.2 | 966 | 7.3 | 43,225 | long book (64), a layer of very late-learned words (57), unpredictable phrasing (58) | Chapter I (76) |
+| 20 | The Invisible Man - H. G. Wells | 66.4 | 910 | 7.1 | 48,669 | long book (66), unpredictable phrasing (78), a layer of very late-learned words (56) | CHAPTER XXVI. (75) |
+| 21 | White Fang - Jack London | 66.7 | 980 | 7.6 | 72,923 | long book (74), a layer of very late-learned words (60), unpredictable phrasing (62) | CHAPTER III (72) |
+| 22 | The Great Gatsby - F. Scott Fitzgerald | 66.8 | 953 | 7.1 | 48,428 | long book (66), unpredictable phrasing (68), a layer of very late-learned words (52) | Part 1 (80) |
+| 23 | The Analects - Confucius | 66.8 | 798 | 7.2 | 28,698 | a layer of very late-learned words (70), unpredictable phrasing (70), long book (55) | CHAPTER I. 1. The Master said, 'Is it no (82) |
+| 24 | Anne of Green Gables - L. M. Montgomery | 67.1 | 952 | 7.4 | 102,589 | long book (82), unpredictable phrasing (60), a layer of very late-learned words (51) | CHAPTER IX. Mrs. Rachel Lynde Is Properl (74) |
+| 25 | Siddhartha - Hermann Hesse | 67.1 | 1113 | 7.6 | 39,311 | the hardest sentences (neural model) (100), long book (62), unpredictable phrasing (64) | Part 7 (73) |
+| 26 | The Call of the Wild - Jack London | 67.1 | 1084 | 7.4 | 32,028 | unpredictable phrasing (70), long book (57), a layer of very late-learned words (57) | Chapter III. The Dominant Primordial Bea (75) |
+| 27 | The Mysterious Affair at Styles - Agatha Christie | 67.4 | 842 | 7.3 | 56,510 | long book (69), a layer of very late-learned words (58), unpredictable phrasing (61) | CHAPTER VII. (68) |
+| 28 | A Study in Scarlet - Arthur Conan Doyle | 67.9 | 1023 | 7.8 | 43,597 | long book (64), a layer of very late-learned words (60), unpredictable phrasing (55) | CHAPTER II. (72) |
+| 29 | The Adventures of Sherlock Holmes - Arthur Conan Doyle | 68.2 | 1019 | 8.0 | 104,698 | long book (82), a layer of very late-learned words (56), the hardest sentences (neural model) (67) | Part 26 (70) |
+| 30 | The Awakening - Kate Chopin | 68.2 | 958 | 7.5 | 64,178 | long book (72), a layer of very late-learned words (59), unpredictable phrasing (62) | Part 2 (78) |
+| 31 | The Hound of the Baskervilles - Arthur Conan Doyle | 68.4 | 1023 | 7.9 | 59,342 | long book (70), a layer of very late-learned words (61), the hardest sentences (neural model) (67) | Chapter 2. (79) |
+| 32 | The Adventures of Tom Sawyer - Mark Twain | 68.9 | 989 | 7.4 | 71,653 | long book (74), unpredictable phrasing (74), a layer of very late-learned words (55) | CHAPTER XXI (89) |
+| 33 | The Jungle - Upton Sinclair | 69.4 | 1160 | 8.7 | 150,946 | long book (90), a layer of very late-learned words (54), the hardest sentences (neural model) (71) | CHAPTER XXXI (70) |
+| 34 | Dracula - Bram Stoker | 69.5 | 1043 | 7.9 | 160,642 | long book (91), unpredictable phrasing (58), the hardest sentences (neural model) (67) | CHAPTER XVIII (70) |
+| 35 | Notes from the Underground - Fyodor Dostoevsky | 69.5 | 1030 | 8.2 | 44,351 | long book (64), a layer of very late-learned words (65), abstract words (75) | Part 3 (86) |
+| 36 | Treasure Island - Robert Louis Stevenson | 69.5 | 1067 | 7.5 | 68,633 | long book (73), unpredictable phrasing (75), a layer of very late-learned words (54) | PART FIVE--My Sea Adventure (70) |
+| 37 | Narrative of the Life of Frederick Douglass - Frederick Douglass | 69.6 | 1107 | 8.6 | 40,635 | long book (62), a layer of very late-learned words (66), the hardest sentences (neural model) (76) | Opening (92) |
+| 38 | A Christmas Carol - Charles Dickens | 69.8 | 1013 | 6.9 | 28,752 | the hardest sentences (neural model) (100), unpredictable phrasing (69), long book (55) | Part 5 (78) |
+| 39 | The Time Machine - H. G. Wells | 71.0 | 1020 | 7.8 | 32,749 | long book (58), a layer of very late-learned words (63), unpredictable phrasing (66) | Part 6 (79) |
+| 40 | Crime and Punishment - Fyodor Dostoevsky | 72.3 | 907 | 8.0 | 204,732 | long book (96), unpredictable phrasing (68), a layer of very late-learned words (55) | CHAPTER V (79) |
+| 41 | A Room with a View - E. M. Forster | 73.0 | 853 | 7.2 | 66,781 | long book (73), unpredictable phrasing (82), a layer of very late-learned words (58) | Chapter VI (76) |
+| 42 | The War of the Worlds - H. G. Wells | 73.7 | 1063 | 8.1 | 60,505 | long book (71), unpredictable phrasing (73), a layer of very late-learned words (62) | Part 14 (85) |
+| 43 | The Red Badge of Courage - Stephen Crane | 74.0 | 901 | 7.6 | 46,146 | unpredictable phrasing (81), long book (65), a layer of very late-learned words (64) | Chapter XXII. (88) |
+| 44 | The Brothers Karamazov - Fyodor Dostoevsky | 74.2 | 936 | 8.6 | 351,909 | long book (100), unpredictable phrasing (67), a layer of very late-learned words (60) | Chapter VI. (82) |
+| 45 | Heart of Darkness - Joseph Conrad | 74.3 | 989 | 7.7 | 38,654 | unpredictable phrasing (77), long book (61), a layer of very late-learned words (62) | Part 6 (83) |
+| 46 | Herland - Charlotte Perkins Gilman | 74.4 | 984 | 7.9 | 53,161 | long book (68), unpredictable phrasing (76), a layer of very late-learned words (58) | CHAPTER 7. (85) |
+| 47 | The Idiot - Fyodor Dostoevsky | 74.7 | 973 | 8.5 | 243,580 | long book (100), unpredictable phrasing (60), abstract words (68) | PART II (65) |
+| 48 | Anna Karenina - Leo Tolstoy | 74.7 | 1011 | 8.7 | 351,442 | long book (100), unpredictable phrasing (62), a layer of very late-learned words (56) | Chapter 29 (79) |
+| 49 | The Wind in the Willows - Kenneth Grahame | 75.3 | 1099 | 7.7 | 59,449 | long book (70), the hardest sentences (neural model) (97), unpredictable phrasing (69) | Part 14 (82) |
+| 50 | Strange Case of Dr Jekyll and Mr Hyde - Robert Louis Stevenson | 75.3 | 1169 | 8.2 | 25,685 | the hardest sentences (neural model) (100), a layer of very late-learned words (63), long book (53) | Part 7 (81) |
+| 51 | Candide - Voltaire | 77.8 | 1108 | 8.2 | 35,708 | the hardest sentences (neural model) (99), a layer of very late-learned words (69), long book (60) | Part 2 (82) |
+| 52 | The Odyssey - Homer | 77.9 | 1276 | 8.9 | 129,496 | long book (86), the hardest sentences (neural model) (100), a layer of very late-learned words (53) | Opening (80) |
+| 53 | War and Peace - Leo Tolstoy | 78.7 | 1049 | 9.5 | 565,775 | long book (100), unpredictable phrasing (65), a layer of very late-learned words (61) | CHAPTER XXVII (85) |
+| 54 | The Sorrows of Young Werther - Johann Wolfgang von Goethe | 78.8 | 1049 | 8.3 | 42,572 | the hardest sentences (neural model) (100), long book (63), a layer of very late-learned words (67) | Part 11 (88) |
+| 55 | Jude the Obscure - Thomas Hardy | 79.0 | 1012 | 8.4 | 146,273 | long book (89), unpredictable phrasing (72), a layer of very late-learned words (62) | Part Second AT CHRISTMINSTER (87) |
+| 56 | Robinson Crusoe - Daniel Defoe | 79.4 | 1532 | 11.5 | 121,212 | long book (85), the hardest sentences (neural model) (100), a layer of very late-learned words (57) | CHAPTER XII. A CAVE RETREAT (81) |
+| 57 | Great Expectations - Charles Dickens | 79.6 | 1112 | 8.6 | 184,084 | long book (94), the hardest sentences (neural model) (100), a layer of very late-learned words (58) | Chapter XXXIV. (86) |
+| 58 | The Turn of the Screw - Henry James | 80.3 | 1057 | 8.0 | 42,564 | unpredictable phrasing (80), the hardest sentences (neural model) (100), long book (63) | Part 6 (88) |
+| 59 | Little Women - Louisa May Alcott | 81.0 | 1115 | 8.4 | 186,013 | long book (94), unpredictable phrasing (71), the hardest sentences (neural model) (73) | CHAPTER FORTY-FIVE (91) |
+| 60 | A Tale of Two Cities - Charles Dickens | 81.4 | 1096 | 8.6 | 136,461 | long book (88), the hardest sentences (neural model) (100), unpredictable phrasing (72) | CHAPTER IV. (81) |
+| 61 | The Iliad - Homer | 81.7 | 1326 | 9.3 | 154,094 | long book (90), the hardest sentences (neural model) (100), unpredictable phrasing (66) | BOOK XVII. (79) |
+| 62 | Fathers and Sons - Ivan Turgenev | 82.1 | 1039 | 8.5 | 80,287 | long book (76), the hardest sentences (neural model) (96), a layer of very late-learned words (67) | Part 12 (98) |
+| 63 | Madame Bovary - Gustave Flaubert | 82.8 | 1043 | 8.2 | 116,281 | long book (84), the hardest sentences (neural model) (100), unpredictable phrasing (77) | Chapter Fourteen (87) |
+| 64 | Oliver Twist - Charles Dickens | 83.3 | 1112 | 8.7 | 157,793 | long book (90), the hardest sentences (neural model) (100), a layer of very late-learned words (62) | Opening (99) |
+| 65 | David Copperfield - Charles Dickens | 83.4 | 1095 | 8.9 | 353,507 | long book (100), the hardest sentences (neural model) (99), unpredictable phrasing (64) | CHAPTER 49. I AM INVOLVED IN MYSTERY (88) |
+| 66 | The Art of War - Sun Tzu | 83.4 | 1121 | 9.8 | 53,523 | long book (68), a layer of very late-learned words (73), unpredictable phrasing (75) | Chapter VIII. VARIATION OF TACTICS (93) |
+| 67 | The Three Musketeers - Alexandre Dumas | 83.9 | 1051 | 9.0 | 227,897 | long book (98), the hardest sentences (neural model) (96), a layer of very late-learned words (66) | Chapter III. (86) |
+| 68 | Northanger Abbey - Jane Austen | 84.5 | 1167 | 9.2 | 77,395 | long book (76), the hardest sentences (neural model) (100), a layer of very late-learned words (64) | CHAPTER 23 (95) |
+| 69 | The Republic - Plato | 85.1 | 1164 | 9.8 | 124,813 | long book (86), the hardest sentences (neural model) (100), abstract words (84) | Opening (89) |
+| 70 | The Age of Innocence - Edith Wharton | 85.4 | 1137 | 8.8 | 101,879 | long book (81), the hardest sentences (neural model) (100), unpredictable phrasing (68) | Part 5 (94) |
+| 71 | Frankenstein - Mary Shelley | 85.4 | 1186 | 9.8 | 75,117 | long book (75), the hardest sentences (neural model) (100), a layer of very late-learned words (72) | Chapter 2 (92) |
+| 72 | Les Misérables - Victor Hugo | 86.3 | 1035 | 9.7 | 567,201 | long book (100), the hardest sentences (neural model) (100), a layer of very late-learned words (72) | CHAPTER I—THE SURFACE OF THE QUESTION (90) |
+| 73 | The Souls of Black Folk - W. E. B. Du Bois | 86.3 | 1228 | 9.7 | 68,909 | long book (73), the hardest sentences (neural model) (100), unpredictable phrasing (77) | Part 18 (94) |
+| 74 | Persuasion - Jane Austen | 86.6 | 1160 | 9.2 | 83,604 | long book (77), the hardest sentences (neural model) (100), abstract words (81) | CHAPTER IV. (98) |
+| 75 | The Count of Monte Cristo - Alexandre Dumas | 87.3 | 1146 | 9.9 | 460,913 | long book (100), the hardest sentences (neural model) (100), a layer of very late-learned words (66) | Chapter 6. The Deputy Procureur du Roi (100) |
+| 76 | Walden - Henry David Thoreau | 87.3 | 1278 | 9.8 | 116,124 | long book (84), the hardest sentences (neural model) (100), unpredictable phrasing (73) | Part 34 (89) |
+| 77 | The Prince - Niccolò Machiavelli | 87.5 | 1404 | 11.1 | 49,725 | long book (67), the hardest sentences (neural model) (100), a layer of very late-learned words (72) | CHAPTER XV. (100) |
+| 78 | Bhagavad Gita - Vyasa | 87.5 | 1038 | 7.7 | 20,157 | unpredictable phrasing (100), the hardest sentences (neural model) (100), a layer of very late-learned words (70) | CHAPTER V (97) |
+| 79 | Emma - Jane Austen | 87.7 | 1126 | 9.2 | 156,058 | long book (90), the hardest sentences (neural model) (100), abstract words (83) | CHAPTER XIV (93) |
+| 80 | Wuthering Heights - Emily Brontë | 87.9 | 1071 | 8.5 | 116,230 | long book (84), unpredictable phrasing (78), the hardest sentences (neural model) (99) | CHAPTER I (100) |
+| 81 | The Mayor of Casterbridge - Thomas Hardy | 87.9 | 1080 | 8.6 | 117,101 | long book (84), unpredictable phrasing (82), the hardest sentences (neural model) (100) | Part 36 (96) |
+| 82 | Pride and Prejudice - Jane Austen | 88.1 | 1134 | 9.5 | 125,958 | long book (86), the hardest sentences (neural model) (100), abstract words (83) | CHAPTER XXXVI. (100) |
+| 83 | Sense and Sensibility - Jane Austen | 88.4 | 1199 | 9.8 | 118,389 | long book (84), the hardest sentences (neural model) (100), abstract words (83) | CHAPTER XXXIX. (94) |
+| 84 | Jane Eyre - Charlotte Brontë | 89.1 | 1147 | 9.3 | 186,572 | long book (94), the hardest sentences (neural model) (100), unpredictable phrasing (74) | CHAPTER VII (94) |
+| 85 | Tess of the d’Urbervilles - Thomas Hardy | 89.2 | 1112 | 8.9 | 151,998 | long book (90), unpredictable phrasing (79), the hardest sentences (neural model) (100) | Chapter LIX (83) |
+| 86 | Leaves of Grass - Walt Whitman | 89.2 | 1319 | 10.0 | 122,210 | long book (85), unpredictable phrasing (100), the hardest sentences (neural model) (100) | BOOK XXXIV. SANDS AT SEVENTY (100) |
+| 87 | Thus Spake Zarathustra - Friedrich Nietzsche | 90.3 | 1041 | 8.5 | 111,847 | unpredictable phrasing (100), long book (83), the hardest sentences (neural model) (100) | Chapter XXXIV. Self-Surpassing. (100) |
+| 88 | Ulysses - James Joyce | 90.6 | 854 | 8.3 | 263,582 | long book (100), unpredictable phrasing (100), the hardest sentences (neural model) (95) | Part 50 (100) |
+| 89 | The Complete Works of William Shakespeare - William Shakespeare | 91.3 | 794 | 8.7 | 957,313 | long book (100), unpredictable phrasing (100), the hardest sentences (neural model) (100) | ACT V (96) |
+| 90 | Gulliver’s Travels - Jonathan Swift | 91.9 | 1401 | 11.1 | 105,217 | long book (82), the hardest sentences (neural model) (100), a layer of very late-learned words (70) | Opening (100) |
+| 91 | Meditations - Marcus Aurelius | 92.4 | 1195 | 9.7 | 71,671 | long book (74), unpredictable phrasing (79), the hardest sentences (neural model) (100) | Part 3 (100) |
+| 92 | Middlemarch - George Eliot | 93.2 | 1157 | 9.9 | 316,707 | long book (100), the hardest sentences (neural model) (100), a layer of very late-learned words (66) | CHAPTER XX. (100) |
+| 93 | The Last of the Mohicans - James Fenimore Cooper | 93.7 | 1280 | 10.4 | 148,771 | long book (89), the hardest sentences (neural model) (100), a layer of very late-learned words (69) | CHAPTER XII. (97) |
+| 94 | Don Quixote - Miguel de Cervantes | 95.8 | 1551 | 12.7 | 428,790 | long book (100), the hardest sentences (neural model) (100), a layer of very late-learned words (68) | CHAPTER XLVI. (99) |
+| 95 | The Scarlet Letter - Nathaniel Hawthorne | 96.9 | 1257 | 10.2 | 84,099 | long book (77), a layer of very late-learned words (77), the hardest sentences (neural model) (100) | Part 2 (100) |
+| 96 | Moby Dick - Herman Melville | 98.9 | 1218 | 9.8 | 214,644 | long book (97), unpredictable phrasing (100), the hardest sentences (neural model) (100) | CHAPTER XXVI. (100) |
+| 97 | The Divine Comedy - Dante Alighieri | 100.0 | 1199 | 9.0 | 103,947 | unpredictable phrasing (100), long book (82), many different words (100) | CANTO I (100) |
+| 98 | The Canterbury Tales - Geoffrey Chaucer | 100.0 | 1273 | 9.9 | 275,781 | long book (100), unpredictable phrasing (100), a layer of very late-learned words (77) | Part 19 (100) |
+| 99 | Leviathan - Thomas Hobbes | 100.0 | 1473 | 11.8 | 212,399 | long book (97), unpredictable phrasing (83), the hardest sentences (neural model) (100) | CHAPTER XI. OF THE DIFFERENCE OF MANNERS (100) |
+| 100 | Beyond Good and Evil - Friedrich Nietzsche | 100.0 | 1444 | 12.3 | 63,217 | unpredictable phrasing (96), a layer of very late-learned words (82), long book (72) | Opening (100) |
 
 ## Arabic (1 book)
 

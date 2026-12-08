@@ -1,6 +1,8 @@
 # Calibration
 
-How the scorer's anchors and weights were fitted, how well the result predicts difficulty, and how both language scores do on independent benchmarks. Rerun the fit with `uv run python -m book_difficulty.calibrate`; it writes `book_difficulty/weights.json`. Rerun the benchmarks with `uv run python -m book_difficulty.benchmark_en` (English) and `uv run python -m book_difficulty.benchmark` (Arabic).
+How the scorer's anchors and weights were fitted, how well the result predicts difficulty, and how both language scores do on independent benchmarks. Rerun the fit with `uv run python -m book_difficulty.calibrate`; it writes `book_difficulty/weights.json`.
+
+> **English since v8:** `calibrate.py` still fits the English **anchors** (each measure's 0 and 100, from CLEAR), but the English **weights** are now trained by `joint.py` on all labelled datasets together, one weight per measure, with length fitted and a final 0–100 stretch. That's documented in [training.md](training.md). The English CLEAR section below describes v7, the last CLEAR-only calibration, which is kept for history and comparison. The Arabic calibration is unchanged. Rerun the benchmarks with `uv run python -m book_difficulty.benchmark_en` (English) and `uv run python -m book_difficulty.benchmark` (Arabic).
 
 ## Method
 
@@ -16,7 +18,9 @@ How the scorer's anchors and weights were fitted, how well the result predicts d
    - Length keeps a fixed weight of 0.05, because short passages can't fit it.
 5. **Report results on a held-out split** that the fit never saw.
 
-## English: CLEAR corpus (v7)
+## English: CLEAR corpus (v7, CLEAR-only; superseded by v8)
+
+Under v8 the held-out CLEAR result is ρ 0.758 (v7: 0.782): the joint fit gives up a little on passages to do better on whole books. See [training.md § 9](training.md#9-results).
 
 **Data:** 4,724 passages (about 170 words each) with teacher-based ease scores (`BT_easiness`). The target is the negative ease score. Split at random (`seed=7`): 3,735 to train (with an 80/20 inner dev split for fitting the neural blend share), 989 to test. Zero passages failed.
 
@@ -101,17 +105,19 @@ How the scorer's anchors and weights were fitted, how well the result predicts d
 
 **Results (pairs in order / Spearman ρ):**
 
-| Set | Baseline: sentence length | v5 | v6 | **v7 (now)** | v7 (no neural) |
-|---|---|---|---|---|---|
-| `onestop` (within article) | 97% / +0.95 | 99% / +0.98 | 99% / +0.98 | **99% / +0.98** | 99% / +0.98 |
-| `onestop` (across all articles) | 79% / +0.60 | 84% / +0.69 | 86% / +0.73 | **86% / +0.73** | 85% / +0.71 |
-| `cambridge` | 77% / +0.61 | 88% / +0.83 | 92% / +0.89 | **91% / +0.88** | 91% / +0.87 |
-| `elg` | 80% / +0.72 | 86% / +0.83 | 88% / +0.87 | **88% / +0.86** | 87% / +0.85 |
-| `clear_test` | 65% / +0.43 | 71% / +0.61 | 79% / +0.78 | **79% / +0.78** | 78% / +0.77 |
-| `books` | 65% / +0.35 | — | 84% / +0.74 | **85% / +0.76** | 86% / +0.78 |
-| `mcguffey` | 100% / +1.00 | — | 95% / +0.96 | **95% / +0.96** | 90% / +0.89 |
-| `versions` (pairs) | 43% | — | — | **91%** | 91% |
-| `ladders` (C, not judged) | 27% / −0.68 | — | — | **81% / +0.75** | 81% / +0.75 |
+| Set | Baseline: sentence length | v5 | v6 | v7 | **v8 (now)**¹ | v8 without length |
+|---|---|---|---|---|---|---|
+| `onestop` (within article) | 97% / +0.95 | 99% / +0.98 | 99% / +0.98 | 99% / +0.98 | **99% / +0.98** | 99% / +0.98 |
+| `onestop` (across all articles) | 79% / +0.60 | 84% / +0.69 | 86% / +0.73 | 86% / +0.73 | **80% / +0.72** | 78% / +0.64 |
+| `cambridge` | 77% / +0.61 | 88% / +0.83 | 92% / +0.89 | 91% / +0.88 | **92% / +0.89** | 92% / +0.89 |
+| `elg` | 80% / +0.72 | 86% / +0.83 | 88% / +0.87 | 88% / +0.86 | **88% / +0.86** | 88% / +0.86 |
+| `clear_test` | 65% / +0.43 | 71% / +0.61 | 79% / +0.78 | 79% / +0.78 | **78% / +0.76** | 78% / +0.76 |
+| `books` | 65% / +0.35 | — | 84% / +0.74 | 85% / +0.76 | **92% / +0.86** | 84% / +0.72 |
+| `mcguffey` | 100% / +1.00 | — | 95% / +0.96 | 95% / +0.96 | **95% / +0.96** | 95% / +0.96 |
+| `versions` (pairs) | 43% | — | — | 91% | **91%** | 83% |
+| `ladders` (C, not judged) | 27% / −0.68 | — | — | 81% / +0.75 | **81% / +0.73** | 85% / +0.77 |
+
+¹ v8 is **trained on 60–80% of these sets** (all but `clear_test`, whose 989 passages are CLEAR's held-out split), so its numbers on `onestop`, `cambridge`, `elg`, `books`, `mcguffey`, `versions` and `ladders` include training texts and flatter it. The held-out results, on each set's 20% test split, are in [training.md § 9](training.md#9-results). "Without length" scores each text with the length component left out.
 
 **Same-content pairs (v7):** 19 of 21 confidence-A pairs in the right order, mean gap +10.7 points; both B pairs right (+8.5). The 8 editions where editors' footnotes made up 2–24% of the file have those notes dropped first. The size of the gap follows how far the retelling simplifies the language: the "Told to the Children" series for young children drops 18–39 points (*Faerie Queene* 76.3 → 37.7, *Le Morte d'Arthur* 58.4 → 36.8, *Robinson Crusoe* 57.0 → 39.4), while retellings for older readers that keep an archaic style drop only 2–4 (Gilbert, Clay and Cutler's Arthur; Lamb's *Tales from Shakespeare*, a near tie at 61.2 vs 62.9). The two misses are H. L. Havell's *Stories from the Iliad* and *Stories from the Odyssey* (60.2 and 58.0), which score above Samuel Butler's deliberately plain prose translations (58.8 and 54.8). Havell writes in elevated heroic style ("If they abide here till to-morrow… Then shall Diomede… pay the price"), so his versions are shorter but not plainer; the label, fixed before scoring, was too confident. Old verse translations score 12–18 points above Butler's prose (Chapman and Pope, *Iliad* and *Odyssey*). Sentence length alone gets the pairs wrong more often than right (43%): retellings for children still use long sentences.
 **Book tiers (v7 mean score):** picture books and first readers 36.0, children's books 38.9, ordinary adult novels 46.2, famously hard 67.2 (v6: 38.0, 40.4, 48.1, 67.5). The hardest end is right: *Paradise Lost* 78.5, *Sartor Resartus* 77.8, *The Anatomy of Melancholy* 77.6, *The Faerie Queene* 76.3, *Critique of Pure Reason* 74.5. Known blind spots, where difficulty lies in content or storytelling rather than words and sentences: Hemingway (*A Farewell to Arms* 31.2, below most children's books), *The Sound and the Fury* (37.1) and *Tender Buttons* (54.6). Picture books and children's books are only 3 points apart; Beatrix Potter's *Squirrel Nutkin* (44.4) uses genuinely adult words.
@@ -152,6 +158,7 @@ The full report is written to `results/benchmark/report-en.md` and per-text pred
 
 ## Limits
 
+- **English v8.** The English figures in this list are v7's; v8's are in [training.md](training.md).
 - **Correlation level.** English `r = 0.76` on CLEAR (and `ρ = 0.87–0.98` on CEFR benchmarks) and Arabic `r = 0.90` on clean BAREC (`ρ = 0.82–0.86` on school/Hindawi benchmarks) sort books reliably into bands, while close scores still overlap slightly. That is why the "slightly harder" band is 10 points wide.
 - **Reader adaptation.** CLEAR and BAREC reflect general readability and native schooling rather than one individual reader. The personal model (`8+` ratings in `reader.py`) adapts dimension weights to you.
 - **Two languages, two scales.** English and Arabic scores are on separate scales, so the tool keeps a separate reader level per language.

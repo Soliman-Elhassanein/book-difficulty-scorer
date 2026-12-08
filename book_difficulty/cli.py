@@ -2,11 +2,9 @@
 
   books finished FILE RATING   you finished FILE; RATING = how hard it felt, 0-100 (50 = just right)
   books check FILE             score FILE and say how it fits your level
-  books next [FOLDER]          score every book in FOLDER (default: books/) and list the good stretches
+  books next [FOLDER]          score every book in FOLDER (default: data/books/) and list the good stretches
   books level                  show your level per language and the books you rated
   books test en|ar             5-minute vocabulary test: a starting level before you've rated anything
-  books report [FOLDER]        write one results table per language (default: results/);
-                               --books DIR limits it to the books in DIR
 """
 import argparse
 import datetime
@@ -16,11 +14,13 @@ import re
 import sys
 from pathlib import Path
 
-from . import extract, pipeline, reader, score
+from . import extract, levels, pipeline, reader, score, store
 
 ROOT = Path(__file__).resolve().parent.parent
-DATA = ROOT / "data"
-LIBRARY, RATINGS, TESTS = DATA / "library.json", DATA / "ratings.json", DATA / "tests.json"
+DATA = ROOT / "data"        # raw inputs: your books, downloaded corpora and lexicons
+RESULTS = ROOT / "results"  # everything computed from them
+PERSONAL = ROOT / "personal"  # your ratings and test results; its own git repo, ignored by this one
+LIBRARY, RATINGS, TESTS = RESULTS / "library.db", PERSONAL / "ratings.json", PERSONAL / "tests.json"
 LANG_NAMES = {"en": "English", "ar": "Arabic"}
 DIM_ORDER = ["vocabulary", "word_load", "syntax", "variety", "cohesion", "predictability",
              "morphology", "tashkeel", "register", "readability", "length"]
@@ -37,14 +37,26 @@ DIM_NOTES = {
     "readability": "sentence difficulty from the neural readability model",
     "length": "long book",
 }
+COMPONENT_NOTES = {  # English: each measure is scored on its own
+    "zipf_cont": "rare content words", "poly_3syl": "long words (3+ syllables)",
+    "prev_hard": "words many adults don't know", "aoa": "words learned late (average)",
+    "aoa_p90": "a layer of very late-learned words", "abstract": "abstract words",
+    "sentence_len": "long sentences (average)", "sent_len_p90": "a layer of very long sentences",
+    "depth": "deeply nested sentences", "noun_mods": "heavily modified nouns", "passive": "passive voice",
+    "readabert": "sentence level (neural model, average)", "readabert_p90": "the hardest sentences (neural model)",
+    "bits": "unpredictable phrasing", "mtld": "many different words",
+    "overlap": "little word overlap between sentences", "conn": "few linking words", "length": "long book",
+}
 
 
 def _load(path: Path) -> dict:
+    if path.suffix == ".db":
+        return store.load(path)
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 
 
 def _save(path: Path, data: dict) -> None:
-    DATA.mkdir(exist_ok=True)
+    path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")  # write then rename, so a crash can't leave half a file
     tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
     tmp.replace(path)
@@ -69,15 +81,15 @@ def analyze(path: Path, library: dict) -> dict:
             return saved
         if all("raw" in s for s in saved["sections"]):  # only the calibration changed: redo the math only
             library[key] = {**saved, **score.rescore(saved, saved["lang"]), "calibration": _calibration_id(saved["lang"])}
-            _save(LIBRARY, library)
+            store.save(LIBRARY, library[key])
             return library[key]
     print(f"scoring {path.name} (a full book takes one to a few minutes) ...", file=sys.stderr)
     chapters = extract.read_chapters(path)
     lang = extract.detect_language(" ".join(t for _, t in chapters[:5]))
     result = pipeline.score_chapters(chapters, lang)
     library[key] = {"path": key, "name": path.stem, "lang": lang, "stamp": _stamp(path, lang),
-                    "calibration": _calibration_id(lang), **result}
-    _save(LIBRARY, library)
+                    "calibration": _calibration_id(lang), **result, **levels.estimate(result["raw"], lang)}
+    store.save(LIBRARY, library[key])
     return library[key]
 
 
@@ -109,15 +121,27 @@ def _report(book: dict, ratings: dict, library: dict, tests: dict) -> None:
             print(f"  Words you likely know: {100 * reader.coverage_at(book, known):.1f}%"
                   f"  (98%+ is comfortable; you know roughly {known:,.0f} words)")
     print(f"  Needs about {_words(book['raw']['n95'])} known words to cover 95% of it, {_words(book['raw']['n98'])} for 98%")
-    weights = score.config(lang)["weights"]
-    ranked = [d for d in DIM_ORDER if d in book["dims"] and d in weights]
-    # the dimension adding the most to the score: its weight times its value
+    if "lexile_est" in book:
+        print(f"  Estimated Lexile ~{book['lexile_est']}L, ATOS ~{book.get('atos_est', '–')}"
+              "  (our estimates in those systems' units, not official measures)")
+    weights = {"length": score.LENGTH_WEIGHT, **score.config(lang)["weights"]}
+    ranked = [d for d in book["dims"] if d in weights]
+    # the part adding the most to the score: its weight times its value
     top = max(ranked, key=lambda d: weights[d] * book["dims"][d]) if ranked else None
-    for d in DIM_ORDER:
-        if d not in book["dims"]:
-            continue
-        note = f"  ← biggest factor: {DIM_NOTES[d]}" if d == top else ""
-        print(f"  {d.replace('_', ' ').capitalize():<15}{_bar(book['dims'][d])}  {book['dims'][d]:3.0f}{note}")
+    if lang == "en" and "aoa" in weights:  # one score per measure, shown under the former dimension headings
+        for group, parts in {**score.EN_GROUPS, "length": ["length"]}.items():
+            shown = [p for p in parts if p in book["dims"]]
+            if shown:
+                print(f"  {group.replace('_', ' ').capitalize()}")
+            for p in shown:
+                note = "  ← biggest factor" if p == top else ""
+                print(f"    {COMPONENT_NOTES[p]:<40}{_bar(book['dims'][p])}  {book['dims'][p]:3.0f}{note}")
+    else:
+        for d in DIM_ORDER:
+            if d not in book["dims"]:
+                continue
+            note = f"  ← biggest factor: {DIM_NOTES[d]}" if d == top else ""
+            print(f"  {d.replace('_', ' ').capitalize():<15}{_bar(book['dims'][d])}  {book['dims'][d]:3.0f}{note}")
     if lang == "ar":
         raw = book["raw"]
         print(f"  Voweled words: {100 * raw['voweled']:.0f}%    Dialect (non-MSA) text: "
@@ -214,86 +238,12 @@ def cmd_test(args) -> None:
     print(f"\nYou know roughly {size:,.0f} {LANG_NAMES[args.lang]} words. Your level is now {lvl:.0f}.")
 
 
-REPORT_NOTES = {
-    "en": ("Translations are scored as the English text, not the original. Vocabulary uses content-word rarity, "
-           "polysyllables and word prevalence; word load uses age of acquisition and concreteness; readability "
-           "uses the ReadABERT CEFR sentence model."),
-    "ar": ("Vocabulary uses content-word SAMER levels and hard/unknown-word share. Sentences are split without "
-           "relying on punctuation (ARASEG), register combines dialect and Classical Arabic frequency contrast, "
-           "and readability uses CAMeL Lab's BAREC sentence model."),
-}
-
-
 def _title(book: dict) -> str:
     """The book's file name without download-site tags ("(Z-Library)", "- libgen.li", "(z-lib.org)"),
     empty "(—)" and copy markers ("(1)"), and with underscores as spaces."""
     name = book["name"].replace("_", " ")
     name = re.sub(r"\s*\([^()]*\b(?:z-?lib|libgen|1lib)[^()]*\)|\s*-\s*libgen\.\w+|\s*\((?:—|-|\d)\)", "", name, flags=re.I)
     return " ".join(name.split())
-
-
-def _report_table(lang: str, library: dict, ratings: dict, tests: dict, hide: set = frozenset()) -> tuple[str, int] | None:
-    """`hide`: books that set your level but aren't listed (rated books outside the folder being reported)."""
-    books = sorted((b for b in library.values() if b["lang"] == lang and b["path"] not in hide), key=lambda b: b["score"])
-    if not books:
-        return None
-    name, weights = LANG_NAMES[lang], score.config(lang)["weights"]
-    lvl = reader.level(lang, ratings, library, tests)
-    counted = [d for d in DIM_ORDER if d != "length" and d in weights and any(d in b["dims"] for b in books)]
-    rated = [b for b in library.values() if b["lang"] == lang and b["path"] in ratings]
-    lines = [f"# {name} book scores", ""]
-    if lvl is None:
-        lines += [f"{len(books)} {name} books. **No {name} level yet**, so there are no verdicts: rate a finished "
-                  f"{name} book (`books finished FILE RATING`) or take the test (`books test {lang}`).", ""]
-    else:
-        anchor = "; ".join(f"*{_title(b)}* rated {ratings[b['path']]['rating']}" for b in rated) or "your vocabulary test"
-        stretch = [_title(b) for b in books if b["path"] not in ratings
-                   and reader.verdict(reader.predicted_feel(b, ratings, library, tests)[0]).startswith("slightly")]
-        lines += [f"{len(books)} {name} books. Your {name} level is **{lvl:.0f}** (from {anchor}).", "",
-                  f"**Stretch books now (5–15 points above your level):** {', '.join(stretch) or 'none in this list'}.", ""]
-    lines += ["Scores are 0–100, higher = harder. Book score weights: "
-              + ", ".join(f"{d} {weights[d]:.2f}" for d in sorted(counted, key=lambda d: -weights[d]))
-              + f", length {score.LENGTH_WEIGHT:.2f}. "
-              "\"Should feel\" is the predicted rating for you (50 = just right). " + REPORT_NOTES[lang], ""]
-    head = ["#", "Book", "Score", "Verdict for you", "Should feel"] + [d.replace("_", " ").capitalize() for d in counted] \
-        + (["Voweled", "Dialect"] if lang == "ar" else []) + ["Words", "Hardest part"]
-    lines += ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
-    for i, b in enumerate(books, 1):
-        feel = reader.predicted_feel(b, ratings, library, tests)
-        if b["path"] in ratings:
-            verdict = f"*rated {ratings[b['path']]['rating']}*"
-        elif feel:
-            verdict = reader.verdict(feel[0])
-            verdict = f"**{verdict}**" if verdict.startswith("slightly") else verdict
-        else:
-            verdict = "–"
-        hard = max(b["sections"], key=lambda s: s["score"]) if b["sections"] else None
-        cells = [str(i), _title(b), f"{b['score']:.1f}", verdict, f"{feel[0]:.0f}" if feel else "–"]
-        cells += [f"{b['dims'][d]:.0f}" if d in b["dims"] else "–" for d in counted]
-        if lang == "ar":
-            dialect = b["raw"].get("dialect")
-            cells += [f"{100 * b['raw']['voweled']:.0f}%", "–" if dialect is None else f"{100 * dialect:.0f}%"]
-        cells += [f"{b['raw']['words']:,}", f"{hard['title'][:40]} ({hard['score']:.0f})" if hard else "–"]
-        lines.append("| " + " | ".join(c.replace("|", "/") for c in cells) + " |")
-    return "\n".join(lines) + "\n", len(books)
-
-
-def cmd_report(args) -> None:
-    library, ratings, tests = _load(LIBRARY), _load(RATINGS), _load(TESTS)
-    if args.books:  # only the books in one folder; the level still comes from all your ratings
-        shelf = {str(p.resolve()) for p in args.books.iterdir()}
-        library = {k: v for k, v in library.items() if k in shelf or k in ratings}
-        ratings_only = {k for k in library if k not in shelf}
-    else:
-        ratings_only = set()
-    args.folder.mkdir(parents=True, exist_ok=True)
-    for lang, name in LANG_NAMES.items():
-        found = _report_table(lang, library, ratings, tests, hide=ratings_only)
-        if found:
-            table, count = found
-            out = args.folder / f"{name.lower()}-books.md"
-            out.write_text(table, encoding="utf-8")
-            print(f"wrote {out} ({count} books)")
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -307,16 +257,12 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("file", type=Path)
     s.set_defaults(func=cmd_check)
     s = sub.add_parser("next", help="list books in a folder by how well they stretch you")
-    s.add_argument("folder", type=Path, nargs="?", default=ROOT / "books")
+    s.add_argument("folder", type=Path, nargs="?", default=DATA / "books")
     s.set_defaults(func=cmd_next)
     sub.add_parser("level", help="show your level per language").set_defaults(func=cmd_level)
     s = sub.add_parser("test", help="vocabulary test for a starting level")
     s.add_argument("lang", choices=list(LANG_NAMES))
     s.set_defaults(func=cmd_test)
-    s = sub.add_parser("report", help="write one results table per language")
-    s.add_argument("folder", type=Path, nargs="?", default=ROOT / "results")
-    s.add_argument("--books", type=Path, help="only list the books in this folder")
-    s.set_defaults(func=cmd_report)
     args = p.parse_args(argv)
     if getattr(args, "file", None) and not args.file.exists():
         sys.exit(f"No such file: {args.file}")

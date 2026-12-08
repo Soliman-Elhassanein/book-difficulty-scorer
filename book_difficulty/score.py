@@ -11,12 +11,12 @@ import statistics
 from functools import cache
 from pathlib import Path
 
-VERSION = {"en": 6, "ar": 8}  # per language; bump when its scoring changes, so saved scores are redone
+VERSION = {"en": 7, "ar": 8}  # per language; bump when its scoring changes, so saved scores are redone
 WEIGHTS_FILE = Path(__file__).with_name("weights.json")
 COVERAGE_SIZES = [1000, 2000, 3000, 5000, 8000, 12000, 20000, 30000, 50000, 100000]
 PART_WORDS = 3000         # fixed-size parts when a book has no chapter headings
 MIN_SECTION_WORDS = 1500  # shorter chapters are scored together with the next one
-LENGTH_WEIGHT = 0.05      # length can't be fitted on short passages, so it keeps a small fixed weight
+LENGTH_WEIGHT = 0.05      # default length weight when a calibration has none (passages alone cannot fit it)
 LOG_MEASURES = {"n95", "words"}
 
 # dimension -> the measures averaged into it
@@ -31,19 +31,24 @@ DIMENSIONS = {
     "register": ["dialect"],                 # Arabic: share of text not in MSA
     "length": ["words"],
 }
-# Language-specific dimensions:
-# - English uses content-word Zipf/polysyllables/prevalence for vocabulary, AoA + abstractness for word_load,
-#   tail length + noun-modifier/passive density for syntax, and ReadABERT CEFR for readability.
-# - Arabic uses content-word SAMER + hard-word share for vocabulary, sent_len_p90 for syntax,
-#   max(dialect, classical) for register, and BAREC for readability.
+# English (v8 calibration on): every measure is its own scored component with its own weight, so averaging
+# can't hide which one makes a book hard. EN_GROUPS keeps the former dimensions as display headings only.
+EN_GROUPS = {
+    "vocabulary": ["zipf_cont", "poly_3syl", "prev_hard"],
+    "word_load": ["aoa", "aoa_p90", "abstract"],
+    "syntax": ["sentence_len", "sent_len_p90", "depth", "noun_mods", "passive"],
+    "readability": ["readabert", "readabert_p90"],
+    "predictability": ["bits"],
+    "variety": ["mtld"],
+    "cohesion": ["overlap", "conn"],
+}
+EN_COMPONENTS = [m for ms in EN_GROUPS.values() for m in ms]
+NEURAL = {"readability", "readabert", "readabert_p90"}  # neural-model parts, capped in calibration
+# Arabic keeps dimensions: content-word SAMER + hard-word share for vocabulary, sent_len_p90 for syntax,
+# max(dialect, classical) for register, and BAREC for readability.
 LANG_DIMENSIONS = {
-    "en": {
-        **DIMENSIONS,
-        "vocabulary": ["zipf_cont", "poly_3syl", "prev_hard"],
-        "word_load": ["aoa", "aoa_p90", "abstract"],
-        "syntax": ["sentence_len", "sent_len_p90", "depth", "noun_mods", "passive"],
-        "readability": ["readabert", "readabert_p90"],
-    },
+    "en": {**{m: [m] for m in EN_COMPONENTS}, "length": ["words"]},
+    "en_groups": {**EN_GROUPS, "length": ["words"]},  # the v7 dimensions, for scoring under an old calibration
     "ar": {
         **DIMENSIONS,
         "vocabulary": ["samer", "samer_hard"],
@@ -171,9 +176,20 @@ def dimensions(raw: dict, lang: str) -> dict:
 
 
 def combine(dims: dict, lang: str) -> float:
-    weights = {**config(lang)["weights"], "length": LENGTH_WEIGHT}
+    weights = {"length": LENGTH_WEIGHT, **config(lang)["weights"]}  # fitted length weight (English v8) wins
     used = {k: w for k, w in weights.items() if k in dims and w > 0}
-    return sum(dims[k] * w for k, w in used.items()) / sum(used.values())
+    return stretch(sum(dims[k] * w for k, w in used.items()) / sum(used.values()), config(lang))
+
+
+def stretch(value: float, cfg: dict) -> float:
+    """Spread the weighted average over the whole 0-100 range (English v8). An average of many components never
+    reaches the ends, so a straight line maps two anchor scores to fixed points: the mean of the easiest book tier
+    (picture books, first readers) to 5 and of the hardest tier to 95. Order and gaps keep their meaning."""
+    st = cfg.get("stretch")
+    if not st:
+        return value
+    (a, b), (lo, hi) = st["from"], st["to"]
+    return max(0.0, min(100.0, lo + (value - a) * (hi - lo) / (b - a)))
 
 
 def _sections(sents: list[dict], titles: list[str]):

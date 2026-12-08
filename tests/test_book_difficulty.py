@@ -4,7 +4,7 @@ import zipfile
 
 import pytest
 
-from book_difficulty import arabic, cli, english, extract, predict, reader, score, vocabtest
+from book_difficulty import arabic, cli, english, extract, predict, reader, score, store, vocabtest
 
 EASY = "The cat sat on the mat. The dog ran to the park. I like my red ball. We play in the sun. " * 60
 HARD = ("Notwithstanding epistemological reservations, the phenomenological hermeneutics of intersubjectivity, "
@@ -26,7 +26,11 @@ TEST_CONFIG = {
                 "classical": [-0.5, 1.0], "samer": [1.4, 2.6], "samer_hard": [0.1, 0.4],
                 "barec": [8.0, 14.0], "barec_p90": [10.0, 16.0]},
     "weights": {"vocabulary": 0.25, "word_load": 0.15, "variety": 0.05, "syntax": 0.20, "cohesion": 0.05,
-                "predictability": 0.05, "morphology": 0.05, "tashkeel": 0.05, "register": 0.05, "readability": 0.10},
+                "predictability": 0.05, "morphology": 0.05, "tashkeel": 0.05, "register": 0.05, "readability": 0.10,
+                # English scores each measure on its own (v8 calibration)
+                "zipf_cont": 0.1, "poly_3syl": 0.05, "prev_hard": 0.05, "aoa": 0.1, "aoa_p90": 0.05, "abstract": 0.05,
+                "sentence_len": 0.1, "sent_len_p90": 0.05, "depth": 0.05, "noun_mods": 0.05, "passive": 0.05,
+                "readabert": 0.1, "readabert_p90": 0.05, "bits": 0.05, "mtld": 0.05, "overlap": 0.025, "conn": 0.025},
 }
 
 
@@ -145,6 +149,13 @@ def test_language_detection():
     assert extract.detect_language(EASY_AR) == "ar"
 
 
+def test_clean_txt_strips_licence_longer_than_the_book():
+    licence = "INDEMNITY - You agree to indemnify the Foundation. " * 400  # a picture book is shorter than this
+    text = ("*** START OF THE PROJECT GUTENBERG EBOOK PETER RABBIT ***\nOnce upon a time there were four "
+            "little Rabbits.\n*** END OF THE PROJECT GUTENBERG EBOOK PETER RABBIT ***\n" + licence)
+    assert extract._clean_txt(text).strip() == "Once upon a time there were four little Rabbits."
+
+
 def test_clean_txt_strips_pg_boilerplate_and_illustrations():
     text = ("Header legal\n*** START OF THE PROJECT GUTENBERG EBOOK DEMO ***\n"
             "[Illustration]\nBody line one.\n[Illustration: Plate 1]\nBody line two.\n"
@@ -254,7 +265,8 @@ def test_easy_arabic_measures_below_hard():
 
 def test_arabic_vocabulary_comes_from_samer_levels():
     assert score.dimension_measures("ar")["vocabulary"] == ["samer", "samer_hard"]
-    assert score.dimension_measures("en")["vocabulary"] == ["zipf_cont", "poly_3syl", "prev_hard"]
+    assert score.dimension_measures("en_groups")["vocabulary"] == ["zipf_cont", "poly_3syl", "prev_hard"]
+    assert score.dimension_measures("en")["zipf_cont"] == ["zipf_cont"]  # English: one component per measure
     dims = score.dimensions({"samer": 2.0, "samer_hard": 0.25, "n95": 99999, "words": 5000}, "ar")
     assert dims["vocabulary"] == 50  # halfway between the SAMER anchors; n95 no longer counts for Arabic
 
@@ -337,7 +349,7 @@ def test_reversed_anchor_means_falling_value_is_harder():
 
 
 def test_missing_dimensions_are_left_out_of_the_mean():
-    assert score.combine({"vocabulary": 80}, "en") == 80
+    assert score.combine({"aoa": 80}, "en") == 80
 
 
 def test_too_little_text_is_refused():
@@ -357,8 +369,8 @@ def test_rescore_from_saved_measures_matches_full_scoring(monkeypatch):
     again = score.rescore(full, "en")
     assert again["score"] == full["score"] and [s["score"] for s in again["sections"]] == \
         [s["score"] for s in full["sections"]]
-    heavier_syntax = {**TEST_CONFIG, "weights": {**TEST_CONFIG["weights"], "syntax": 3.0}}
-    monkeypatch.setattr(score, "config", lambda lang: heavier_syntax)
+    heavier_sentences = {**TEST_CONFIG, "weights": {**TEST_CONFIG["weights"], "sentence_len": 3.0}}
+    monkeypatch.setattr(score, "config", lambda lang: heavier_sentences)
     assert score.rescore(full, "en")["score"] != full["score"]  # a new calibration changes the score
 
 
@@ -447,7 +459,7 @@ def test_vocab_test_scoring_corrects_for_guessing():
 
 def test_cli_flow(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(cli, "DATA", tmp_path)
-    monkeypatch.setattr(cli, "LIBRARY", tmp_path / "library.json")
+    monkeypatch.setattr(cli, "LIBRARY", tmp_path / "library.db")
     monkeypatch.setattr(cli, "RATINGS", tmp_path / "ratings.json")
     monkeypatch.setattr(cli, "TESTS", tmp_path / "tests.json")
     easy, hard = tmp_path / "easy.txt", tmp_path / "hard.txt"
@@ -506,23 +518,57 @@ def test_titles_drop_download_clutter():
         assert cli._title({"name": name}) == clean
 
 
-def test_report_writes_one_table_per_language(tmp_path, monkeypatch):
-    lib = {"e": {**_book(30), "path": "e", "name": "Easy Book", "dims": {"vocabulary": 30, "syntax": 30, "variety": 10},
-                 "raw": {"n98": 5000, "words": 1000}, "sections": [{"title": "Ch 1", "score": 31}]},
-           "a": {**_book(60, lang="ar"), "path": "a", "name": "كتاب", "dims": {"vocabulary": 60, "syntax": 60},
-                 "raw": {"n98": 5000, "words": 2000, "voweled": 0.1, "dialect": None}, "sections": []}}
-    monkeypatch.setattr(cli, "LIBRARY", tmp_path / "library.json")
-    monkeypatch.setattr(cli, "RATINGS", tmp_path / "ratings.json")
-    monkeypatch.setattr(cli, "TESTS", tmp_path / "tests.json")
-    (tmp_path / "library.json").write_text(json.dumps(lib))
-    (tmp_path / "ratings.json").write_text(json.dumps({"e": {"rating": 50, "date": "2026-01-01"}}))
-    cli.main(["report", str(tmp_path / "out")])
-    en, ar = (tmp_path / "out" / "english-books.md").read_text(), (tmp_path / "out" / "arabic-books.md").read_text()
-    assert "level is **30**" in en and "| Easy Book |" in en
-    assert "No Arabic level yet" in ar and "| كتاب |" in ar and "10%" in ar
-    shelf = tmp_path / "shelf"
-    shelf.mkdir()
-    lib["a"]["path"] = str((shelf / "a.epub").resolve())
-    (tmp_path / "library.json").write_text(json.dumps({lib["a"]["path"]: lib["a"], "e": lib["e"]}))
-    cli.main(["report", str(tmp_path / "only"), "--books", str(shelf)])
-    assert not (tmp_path / "only" / "english-books.md").exists()  # the rated English book isn't on this shelf
+def test_store_round_trips_books_and_sections(tmp_path):
+    en = {"path": "/b/en.epub", "name": "En", "lang": "en", "stamp": "v6:1:2", "calibration": "abc", "score": 41.5,
+          "dims": {"vocabulary": 40.0, "word_load": 55.5}, "raw": {"words": 1200, "bits": 7.25},
+          "coverage": {"1000": 0.8, "100000": 0.99},
+          "sections": [{"title": "One", "words": 600, "raw": {"words": 600, "bits": 7.0}, "score": 40.0},
+                       {"title": "Two", "words": 600, "raw": {"words": 600}, "score": 43.0}]}
+    ar = {**en, "path": "/b/ar.epub", "lang": "ar", "dims": {"tashkeel": 90.0}, "raw": {"words": 50, "voweled": 0.1},
+          "sections": []}
+    db = tmp_path / "library.db"
+    store.save_all(db, [en, ar])
+    assert store.load(db) == {en["path"]: en, ar["path"]: ar}  # English gets no Arabic keys and vice versa
+    store.save(db, {**en, "score": 50.0, "raw": {"words": 1200}, "sections": en["sections"][:1]})
+    again = store.load(db)[en["path"]]
+    assert again["score"] == 50.0 and again["raw"] == {"words": 1200} and len(again["sections"]) == 1
+    import sqlite3
+    with sqlite3.connect(db) as con:  # a column added by catalogs.py survives re-scoring the book
+        con.execute("ALTER TABLE books ADD COLUMN genres TEXT")
+        con.execute("UPDATE books SET genres = 'fiction' WHERE path = ?", (en["path"],))
+    store.save(db, en)
+    assert store.load(db)[en["path"]]["genres"] == "fiction"
+    se = {**ar, "path": "https://example.org/se-book", "link": "https://example.org/se-book"}
+    store.save(db, se, "standard-ebooks")  # one file, but each source loads on its own
+    assert store.load(db, "standard-ebooks") == {se["path"]: se} and se["path"] not in store.load(db)
+
+
+def test_store_moves_an_old_json_library_in(tmp_path):
+    book = {"path": "/b/x.txt", "name": "X", "lang": "en", "stamp": "s", "calibration": "c", "score": 1.0,
+            "dims": {}, "raw": {"words": 10}, "coverage": {}, "sections": []}
+    (tmp_path / "library.json").write_text(json.dumps({book["path"]: book}))
+    assert store.load(tmp_path / "library.db") == {book["path"]: book}
+
+
+def test_catalog_matching_reads_messy_file_names():
+    from book_difficulty import catalogs
+    assert catalogs._from_name({"name": "A Quiet Novel (Jane Doe) (Z-Library)"}) == ("A Quiet Novel", "Jane Doe")
+    assert catalogs._from_name({"name": "Doe, Jane (An Essay on Doors (essay) v3.0)(—) (Z-Library)"}) == \
+        ("An Essay on Doors", "Doe, Jane")
+    assert catalogs._from_name({"name": "Pride and Prejudice - Jane Austen"}) == ("Pride and Prejudice", "Jane Austen")
+    assert catalogs._main_title("The Shadow of the Wind (The Cemetery of Forgotten Books, #1)") == "shadow of the wind"
+    assert catalogs._main_title("Alice's Adventures in Wonderland") == catalogs._main_title("Alice’s Adventures in Wonderland")
+    gutenberg = catalogs._surnames("Dostoyevsky, Fyodor, 1821-1881")
+    assert catalogs._same_author(gutenberg, catalogs._surnames("Fyodor Dostoevsky, Richard Pevear"))
+    assert catalogs._genre_labels(["fiction"], ["Category: Novels"], ["fiction", "classics"]) == "fiction; novels; classics"
+
+
+def test_level_estimates_rise_with_sentence_length_and_rare_words():
+    from book_difficulty import levels
+    if not levels.MODEL.exists():
+        pytest.skip("levels.json not fitted")
+    easy = {"sentence_len": 8, "zipf_cont": -5.5, "poly_3syl": 0.03, "aoa": 5.0, "words": 20000}
+    hard = {"sentence_len": 30, "zipf_cont": -4.0, "poly_3syl": 0.12, "aoa": 8.0, "words": 200000}
+    e, h = levels.estimate(easy), levels.estimate(hard)
+    assert e["lexile_est"] < h["lexile_est"] and e["atos_est"] < h["atos_est"]
+    assert levels.estimate(hard, "ar") == {}

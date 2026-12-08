@@ -8,7 +8,10 @@ import math
 import warnings
 from functools import cache
 
-MODELS = {"en": "distilgpt2", "ar": "aubmindlab/aragpt2-base"}
+# English: Pythia-410M (trained on The Pile, which includes Project Gutenberg and other books). Against distilgpt2,
+# Pythia, SmolLM2-360M, Qwen2.5-0.5B and OLMo-2-1B it was the only one at least as good on every benchmark set, and
+# best on CLEAR; distilgpt2 (web text) found plain children's stories surprising (results/benchmark/lm-comparison/).
+MODELS = {"en": "EleutherAI/pythia-410m", "ar": "aubmindlab/aragpt2-base"}
 WINDOW_WORDS = 150   # words per scored passage
 MAX_WINDOWS = 60     # passages per book, spread evenly; enough for a stable average in ~20 s
 MAX_TOKENS = 512
@@ -23,7 +26,9 @@ def _model(lang: str):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         tok = AutoTokenizer.from_pretrained(MODELS[lang])
-        model = AutoModelForCausalLM.from_pretrained(MODELS[lang]).eval().to(device())
+        # half precision on the GPU: ~0.8 GB per worker instead of 1.6 GB, so parallel workers fit
+        dtype = torch.float16 if device().type == "cuda" else torch.float32
+        model = AutoModelForCausalLM.from_pretrained(MODELS[lang], torch_dtype=dtype).eval().to(device())
     torch.set_grad_enabled(False)
     return tok, model
 
@@ -42,7 +47,7 @@ def bits_per_word(text: str, lang: str) -> float:
         return float("nan")
     kept_text = tok.decode(ids[0]) if ids.shape[1] == MAX_TOKENS else text
     ids = ids.to(device())
-    loss = model(ids, labels=ids).loss.item()  # mean nats per predicted token
+    loss = model(ids, labels=ids).loss.float().item()  # mean nats per predicted token
     return loss * (ids.shape[1] - 1) / max(1, len(kept_text.split())) / math.log(2)
 
 

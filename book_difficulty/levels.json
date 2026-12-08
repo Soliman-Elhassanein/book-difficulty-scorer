@@ -1,0 +1,26 @@
+{
+ "lexile": {
+  "intercept": 369.5486991481593,
+  "coef": {
+   "log sentence length": 504.95581791899,
+   "content-word rarity": 170.01298071470913
+  },
+  "n_books": 937,
+  "cv_median_abs_error": 68.38639680396386,
+  "cv_mean_abs_error": 112.50389343550039,
+  "cv_spearman": 0.7469768995507925
+ },
+ "atos": {
+  "intercept": -7.825196336134911,
+  "coef": {
+   "sentence length": 0.10943141853561826,
+   "3+ syllable word share": 10.284990061824187,
+   "age of acquisition": 1.0760813617252805,
+   "log10 words": 1.3040100925876366
+  },
+  "n_books": 335,
+  "cv_median_abs_error": 0.7307197465091022,
+  "cv_mean_abs_error": 1.0667058561408311,
+  "cv_spearman": 0.6584107965973331
+ }
+}

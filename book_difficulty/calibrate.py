@@ -6,7 +6,7 @@
 English: CLEAR corpus, 4,724 passages with teacher-based ease scores (Crossley et al. 2023), CC BY-NC-SA.
 Arabic:  BAREC corpus, 1,922 documents; target = mean of its sentences' 19-level labels
          (Elmadani, Habash & Taha-Thomure 2025), CC BY-SA.
-Measures per passage are cached in data/calibration/, so a re-fit only re-runs the fitting.
+Measures per passage are cached in results/calibration/, so a re-fit only re-runs the fitting.
 """
 import argparse
 import json
@@ -23,7 +23,8 @@ from scipy.stats import pearsonr, spearmanr
 from . import pipeline, score
 
 ROOT = Path(__file__).resolve().parent.parent
-CACHE = ROOT / "data" / "calibration"
+CACHE = ROOT / "data" / "calibration"        # downloaded CLEAR and BAREC
+MEASURES = ROOT / "results" / "calibration"  # their measures, computed once per scorer version
 CLEAR_URL = "https://raw.githubusercontent.com/scrosseye/CLEAR-Corpus/main/CLEAR_corpus_final.xlsx"
 BAREC_URL = "https://huggingface.co/datasets/CAMeL-Lab/BAREC-Corpus-v1.0/resolve/main/data/{}-00000-of-00001.parquet"
 # Direction of each measure, from the research (doc/research/difficulty-dimensions.md): +1 = harder as it
@@ -38,6 +39,7 @@ DIRECTION = {"mtld": 1, "sentence_len": 1, "sent_len_p90": 1, "depth": 1, "overl
              "clitics": 1, "bplural": 1, "ambig": 1, "dialect": 1, "classical": 1, "samer": 1, "samer_hard": 1,
              "barec": 1, "barec_p90": 1}
 MIN_WEIGHT = 0.05  # each dimension's smallest share of the book score (held-out cost: English r 0.606 -> 0.595)
+MIN_COMPONENT_WEIGHT = 0.02  # English: each of the 17 measures' smallest share (17 x 0.02 = 34% held by floors)
 MAX_NEURAL_WEIGHT = 0.30  # cap neural readability so the interpretable dimensions keep >= 70%
 LOW_PCT, HIGH_PCT = 2, 98  # a measure's 2nd percentile maps to 0 (or 100 if reversed), 98th to the other end;
 # English uses 1st/99th so classic books don't saturate predictably at 100 while fitting remains balanced
@@ -112,8 +114,8 @@ def _measure_all(lang: str, items: list[dict], workers: int = 1) -> dict:
     if workers > 2 and torch.cuda.is_available():
         print(f"  {lang}: capping GPU workers to 2 to avoid CUDA memory contention")
         workers = 2
-    path = CACHE / f"measures-{lang}-v{score.VERSION[lang]}.json"
-    CACHE.mkdir(parents=True, exist_ok=True)
+    path = MEASURES / f"measures-{lang}-v{score.VERSION[lang]}.json"
+    MEASURES.mkdir(parents=True, exist_ok=True)
     done = json.loads(path.read_text()) if path.exists() else {}
     jobs = [(it["id"], it["text"], lang) for it in items if it["id"] not in done]
     pool = mp.get_context("spawn").Pool(workers) if workers > 1 else None
@@ -167,10 +169,10 @@ def _anchors(lang: str, rows: list[tuple[dict, float]],
 
 
 def _fit(lang: str, rows: list[tuple[dict, float]], anchors: dict, sample_weights: list[float] | None = None,
-         min_weight: float = MIN_WEIGHT) -> dict:
+         min_weight: float = MIN_WEIGHT, fit_names: list[str] = FIT_DIMS) -> dict:
     """Weights for the dimensions that best predict the target (standardized), each at least min_weight."""
     dims_rows = [(score.dimensions_from_anchors(raw, lang, anchors), t) for raw, t in rows]
-    names = [d for d in FIT_DIMS if sum(d in dr for dr, _ in dims_rows) > 0.9 * len(dims_rows)]
+    names = [d for d in fit_names if sum(d in dr for dr, _ in dims_rows) > 0.9 * len(dims_rows)]
     X = np.array([[dr.get(d, 50.0) for d in names] for dr, _ in dims_rows])
     y = np.array([t for _, t in dims_rows])
     sw = np.sqrt(np.array(sample_weights, dtype=float)) if sample_weights is not None else np.ones(len(y))
@@ -200,7 +202,8 @@ def _evaluate(lang: str, rows: list[tuple[dict, float]], cfg: dict, neural: bool
     for raw, t in rows:
         dims = score.dimensions_from_anchors(raw, lang, cfg["anchors"])
         if not neural:
-            dims.pop("readability", None)
+            for k in score.NEURAL:
+                dims.pop(k, None)
         for d, val in dims.items():
             per_dim.setdefault(d, []).append((val, t))
         used = {k: v for k, v in cfg["weights"].items() if k in dims and v > 0}
@@ -222,6 +225,16 @@ def _source_weights(its: list[dict]) -> list[float]:
     for it in its:
         counts[it["source"]] = counts.get(it["source"], 0) + 1
     return [1.0 / math.sqrt(counts[it["source"]]) for it in its]
+
+
+def _cap_neural(weights: dict) -> dict:
+    """Scale the neural measures down to MAX_NEURAL_WEIGHT together if they exceed it, the rest up to match."""
+    neural = sum(w for k, w in weights.items() if k in score.NEURAL)
+    if neural <= MAX_NEURAL_WEIGHT:
+        return weights
+    rest = 1.0 - neural
+    return {k: round(w * (MAX_NEURAL_WEIGHT / neural if k in score.NEURAL else (1 - MAX_NEURAL_WEIGHT) / rest), 4)
+            for k, w in weights.items()}
 
 
 def _neural_blend(lang: str, dev_rows: list[tuple[dict, float]], anchors: dict, interp_w: dict) -> float:
@@ -281,15 +294,9 @@ def calibrate(lang: str, limit: int | None = None, workers: int = 1) -> dict:
         direction = anchors.pop("_direction", {})
         conflicts = anchors.pop("_conflicts", [])
         anchors.update(EN_BOOK_ANCHORS)
-        split_rng = random.Random(11)
-        dev_mask = [split_rng.random() < 0.2 for _ in rows["train"]]
-        inner_train = [r for r, is_dev in zip(rows["train"], dev_mask) if not is_dev]
-        inner_dev = [r for r, is_dev in zip(rows["train"], dev_mask) if is_dev]
-        interp_w = _fit(lang, inner_train or rows["train"], anchors)
-        w_neural = _neural_blend(lang, inner_dev, anchors, interp_w)
-        scaled_w = _fit(lang, rows["train"], anchors, min_weight=MIN_WEIGHT / (1.0 - w_neural))
-        weights = {k: round(float(v * (1.0 - w_neural)), 4) for k, v in scaled_w.items()}
-        weights["readability"] = round(float(1.0 - sum(weights.values())), 4)
+        # one weight per measure, fitted together on CLEAR train; the neural measures share at most MAX_NEURAL_WEIGHT
+        weights = _cap_neural(_fit(lang, rows["train"], anchors, min_weight=MIN_COMPONENT_WEIGHT,
+                                   fit_names=score.EN_COMPONENTS))
         cfg = {"anchors": anchors, "weights": weights}
         info_rows = [(measures[it["id"]], it["target"]) for it in by_split["test"] if it.get("categ") == "Info"]
         lit_rows = [(measures[it["id"]], it["target"]) for it in by_split["test"] if it.get("categ") == "Lit"]
@@ -377,6 +384,24 @@ def _write(lang: str, cfg: dict) -> None:
     score.WEIGHTS_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=1))
 
 
+def rescore_library(lang: str) -> int:
+    """Redo every saved book's scores of this language from its stored raw measures, under the new weights."""
+    from contextlib import closing
+
+    from . import cli, store
+    if not cli.LIBRARY.exists():
+        return 0
+    with closing(store._connect(cli.LIBRARY)) as db:
+        sources = [r[0] for r in db.execute("SELECT DISTINCT source FROM books")]
+    cal, n = cli._calibration_id(lang), 0
+    for src in sources:
+        books = [{**b, **score.rescore(b, lang), "calibration": cal} for b in store.load(cli.LIBRARY, src).values()
+                 if b.get("lang") == lang and b.get("raw") and all("raw" in s for s in b["sections"])]
+        store.save_all(cli.LIBRARY, books, src)
+        n += len(books)
+    return n
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--lang", choices=["en", "ar"], action="append")
@@ -387,6 +412,8 @@ def main() -> None:
         cfg = calibrate(lang, args.limit, args.workers)
         _write(lang, cfg)
         score.config.cache_clear()
+        if not args.limit:
+            print(f"{lang}: rescored {rescore_library(lang)} saved books under the new weights")
         print(json.dumps({lang: {"weights": cfg["weights"], "fit": {k: v for k, v in cfg["fit"].items()}}},
                          ensure_ascii=False, indent=1))
 

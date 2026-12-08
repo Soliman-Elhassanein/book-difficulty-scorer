@@ -1,6 +1,6 @@
 # How it works
 
-A guide to the code: what happens between "here is a book" and "this is a good stretch for you", where each step lives, and how to change it. For *why* each dimension exists, see [research/difficulty-dimensions.md](research/difficulty-dimensions.md). For how the weights were fitted, see [calibration.md](calibration.md).
+A guide to the code: what happens between "here is a book" and "this is a good stretch for you", where each step lives, and how to change it. For *why* each measure exists, see [research/difficulty-dimensions.md](research/difficulty-dimensions.md). For how the English weights are trained, see [training.md](training.md); for the Arabic calibration, [calibration.md](calibration.md). Every dataset is described in [data.md](data.md), and the Lexile/ATOS comparison in [external-benchmark.md](external-benchmark.md).
 
 ## The pipeline
 
@@ -9,14 +9,14 @@ book file ──extract.py──▶ chapters ──english.py / arabic.py (+ seg
                                                                                                          │
                                verdict ◀──reader.py── book score + dimensions ◀──score.py── raw measures ◀┘
                                   ▲
-                        your ratings (data/ratings.json), vocabulary test (data/tests.json)
+                        your ratings (personal/ratings.json), vocabulary test (personal/tests.json)
 ```
 
 1. **Read** the file into `(title, text)` chapters.
 2. **Analyse** each sentence for its language: length, parse depth, noun modifiers, passives, content-word rarity, psycholinguistic word load (English), morphology/vowels/register (Arabic), linking words, and neural readability (ReadABERT or BAREC).
 3. **Add surprise** per word from a language model, on a spread-out sample of passages.
 4. **Measure** the whole book and each chapter: averages, 90th percentiles, 95%/98% coverage ranks, MTLD, and Jaccard overlap.
-5. **Score**: map each measure to 0–100, average the measures within each dimension, and combine the dimensions by their fitted weights.
+5. **Score**: map each measure to 0–100. **English** (v8): each of the 17 measures plus length is its own component with its own fitted weight; the weighted average is then stretched to fill 0–100. **Arabic**: measures are averaged within each dimension and the dimensions combined by their fitted weights.
 6. **Compare** the book with your level to predict how hard it will feel, and give a verdict.
 
 Steps 1–4 are the slow part, from 20 seconds to a few minutes per book. Their output is saved, so steps 5–6 are instant.
@@ -73,7 +73,7 @@ Long runs are cut at 150 words (English) or 80 words (Arabic).
 
 ### `predict.py`: surprise per word
 
-`add_surprisal` groups sentences into passages of about 150 words and scores up to 60 evenly spaced passages with a small language model (`distilgpt2` for English, `aragpt2-base` for Arabic). Each sentence in a scored passage gets `bits`: the model's total surprise divided by the number of *words*.
+`add_surprisal` groups sentences into passages of about 150 words and scores up to 60 evenly spaced passages with a small language model (`EleutherAI/pythia-410m` for English, in half precision on the GPU; `aragpt2-base` for Arabic). Each sentence in a scored passage gets `bits`: the model's total surprise divided by the number of *words*.
 
 It divides by words, not model tokens, because per token, long jargon looks easy: the model guesses "-ological" once it has seen "phenomen-".
 
@@ -85,7 +85,7 @@ It divides by words, not model tokens, because per token, long jargon looks easy
 
 `raw_measures(sentences)` computes these book-level measures:
 
-| Measure | Meaning | Dimension |
+| Measure | Meaning | English heading / Arabic dimension |
 |---|---|---|
 | `zipf_cont`, `poly_3syl`, `prev_hard` | content-word Zipf rarity, 3+ syllable share, <90% known share (English) | vocabulary |
 | `samer`, `samer_hard` | content-word SAMER level (1–5) and hard/OOV share (Arabic) | vocabulary |
@@ -102,13 +102,20 @@ It divides by words, not model tokens, because per token, long jargon looks easy
 | `barec`, `barec_p90` | BAREC sentence readability (mean/p90, Arabic) | readability |
 | `words` | total words | length |
 
-`DIMENSIONS` lists default measures, and `LANG_DIMENSIONS` overrides language-specific dimensions for both `en` and `ar`. `n95`, `n98`, and `coverage` are always computed for reader-level and lookup coverage estimates.
+**How measures are grouped** (`LANG_DIMENSIONS`):
+- **English:** every measure is its own component: `LANG_DIMENSIONS["en"]` maps each of `EN_COMPONENTS` to itself, and `words` to `length`. `EN_GROUPS` keeps the former 8 dimensions (vocabulary, word load, syntax, readability, predictability, variety, cohesion, length) only as display headings. `LANG_DIMENSIONS["en_groups"]` keeps the v7 grouping, for scoring under an old calibration.
+- **Arabic:** `LANG_DIMENSIONS["ar"]` groups measures into dimensions, as before.
+- **Always computed:** `n95`, `n98` and `coverage`, for reader-level and coverage estimates; they aren't part of the score.
 
 **Anchors:** each measure is mapped to 0–100 by two anchors in `weights.json`. When the low anchor is larger than the high one, the scale runs backwards: for example, *more* linking words means *easier*. `n95` and `words` are compared on a log scale.
 
-**Combining:** a dimension is the mean of its measures. The book score is the weighted mean of the dimensions, where length has a fixed weight of 0.05. Dimensions missing for a book are left out of the mean.
+**Combining** (`combine`):
+- **The weighted mean:** the book score is the weighted mean of the components (English) or dimensions (Arabic), using `weights.json`. A component missing for a book is left out, and the rest are renormalised.
+- **Length:** in English, length has a fitted weight (0.15, the cap). In Arabic, it keeps the default `LENGTH_WEIGHT = 0.05`.
+- **Stretch:** for English, the mean then goes through `stretch`, a straight line stored as `weights.json` → `en.stretch` that maps the 1st and 99th percentile of all known texts to 2 and 98, clipped to 0–100 ([training.md § 8](training.md#8-the-0100-stretch)). Arabic has no stretch.
+- **Arabic register:** the dimension takes the maximum of dialect and Classical, not the mean.
 
-**Chapters:** each chapter is measured and scored the same way. Chapters under 1,500 words are combined with the next one. Books without chapter headings use 3,000-word parts.
+**Chapters:** each chapter is measured and scored the same way, without the length component (a chapter's length says nothing about the book). Chapters under 1,500 words are combined with the next one, and books without chapter headings use 3,000-word parts.
 
 **Rescoring:** `rescore(book, lang)` rebuilds every score from the saved raw measures. A recalibration therefore only redoes this cheap step.
 
@@ -116,7 +123,7 @@ It divides by words, not model tokens, because per token, long jargon looks easy
 
 **`level(lang, …)`: your level.** Each rating of a finished book gives one estimate: *book score + 50 − rating*. A book scoring 40 that felt 60 puts you at 30. The estimates are averaged, with each older one counting 0.8× the next newer one. A vocabulary test result counts as one more estimate.
 
-**`predicted_feel(book, …)`: how hard a book should feel to you.** With fewer than 8 ratings in the language, it is *book score − your level + 50*. With 8 or more, `_personal_weights` fits your ratings on the book's dimensions by ridge regression:
+**`predicted_feel(book, …)`: how hard a book should feel to you.** With fewer than 8 ratings in the language, it is *book score − your level + 50*. With 8 or more, `_personal_weights` fits your ratings on the book's components (English) or dimensions (Arabic) by ridge regression:
 
 - The fit is pulled toward the calibrated weights (`RIDGE = 2000`), so a few odd ratings can't throw it off.
 - Newer ratings count more.
@@ -138,17 +145,63 @@ The test shows 56 real words (8 from each frequency band, up to rank 64,000) mix
 
 ### `calibrate.py`
 
-Fits `weights.json` from CLEAR (English) and BAREC (Arabic). The method and results are in [calibration.md](calibration.md). Two design points:
+**What it fits:**
+- **Anchors** for both languages: each measure's 0 and 100.
+- **Arabic weights,** from BAREC.
+- **CLEAR-only English weights,** one per component (floor `MIN_COMPONENT_WEIGHT = 0.02`, neural cap 30%). `joint.py` then replaces these.
+- **Rescoring:** after writing, it rescores the saved books of that language (`rescore_library`).
+
+The method and results are in [calibration.md](calibration.md). Design points:
 
 - **Directions come from the research.** Each measure's direction is fixed in `DIRECTION`; the data only decides the weights. Where a corpus disagrees with the research, the measure keeps its research direction, and it's listed under `fit.against_research_direction` in `weights.json`.
-- **Every dimension counts.** Each dimension gets at least `MIN_WEIGHT` (5%) of the book score, and the neural `readability` dimension is capped at `MAX_NEURAL_WEIGHT` (30%), fit on a separate dev split via `_neural_blend`.
-- **Measures are cached.** Measures for every passage are saved in `data/calibration/measures-<lang>-v<VERSION>.json`, so refitting is quick.
+- **Every dimension counts.** Each Arabic dimension gets at least `MIN_WEIGHT` (5%) of the book score, and the neural `readability` dimension is capped at `MAX_NEURAL_WEIGHT` (30%), fit on a separate dev split via `_neural_blend`.
+- **Measures are cached.** Measures for every passage are saved in `results/calibration/measures-<lang>-v<VERSION>.json`, so refitting is quick.
 
 ### `benchmark.py` and `benchmark_en.py`
 
 Check whether the scores rank texts in the order humans and exams put them:
 - English (`uv run python -m book_difficulty.benchmark_en`): OneStopEnglish parallel articles, UniversalCEFR Cambridge Exams, UniversalCEFR ELG, and held-out CLEAR (`report-en.md`).
 - Arabic (`uv run python -m book_difficulty.benchmark`): Emarati, DARES, GLOSS, AraEyebility, Hindawi, and Classical OpenITI ladders/pairs (`report.md`).
+
+### `joint.py`: training the English weights
+
+Fits the 18 English weights on every labelled dataset at once:
+- **Labelled datasets:** CLEAR, OneStop, Cambridge, ELG, the book tiers, McGuffey and Amazon grades.
+- **Pair sets:** same-content pairs and translation ladders.
+- **Method:** each dataset gets its own learned conversion line. Every set is split 60/20/20, the validation splits choose how much each dataset counts, and length is capped at 15%.
+- **Output:** writes `weights.json` (`en.weights`, `en.stretch`, `en.joint`), `results/joint/report.json` and `results/joint/rows.csv`, then rescores every English book.
+
+Everything is in [training.md](training.md).
+
+### `lexile_benchmark.py` and `levels.py`
+
+`lexile_benchmark.py` collects published Lexile, ATOS and Amazon grade values from all sources, drops adapted editions, and matches them to scored books by title and author. It writes `results/benchmark/lexile/{matches.csv,report.md}`.
+
+`levels.py` fits the Lexile and ATOS estimators on the matches (`levels.json`), and `levels backfill` writes `lexile_est` / `atos_est` for every book. See [external-benchmark.md](external-benchmark.md).
+
+### `standard_ebooks.py` and `gutenberg.py`: scoring catalogues
+
+Both score whole catalogues into `results/library.db` with parallel GPU workers:
+- **Resumable:** each worker writes its results to a shard file (`results/<catalogue>/shards/`), which is merged into the database, so a stopped run picks up where it left off.
+- **Failures:** recorded in `failures.json`.
+- **Retries:** a book that runs out of GPU memory is retried on a second pass.
+- **Worker count:** 5 workers fit a 16 GB GPU, the longest books first.
+
+The two scripts differ in their input:
+- **`standard_ebooks.py run`:** scores the whole Standard Ebooks catalogue (`data/standard-ebooks/`).
+- **`gutenberg.py`:** `select` picks the Gutenberg books that have a published level and aren't scored yet; `run` scores them.
+
+### `libby.py` and `amazon_levels.py`: published-level extracts
+
+Each streams through a large metadata dump once and keeps only the books that carry a level:
+- **`libby.py`:** the Libby/OverDrive `libby_records` dump → `data/libby/libby_levels.csv`.
+- **`amazon_levels.py`:** Amazon Reviews 2023 `meta_Books.jsonl` → `data/catalogs/amazon/lexile_books.jsonl`.
+
+See [data.md](data.md#published-levels-lexile-atos-grade).
+
+### `catalogs.py`
+
+Adds genres and ratings from the Project Gutenberg catalogue, Standard Ebooks subjects, goodbooks-10k and Open Library to every scored book. See [Data files](#data-files).
 
 ### `cli.py`
 
@@ -162,40 +215,74 @@ This is the `books` command. `analyze(path, library)` is the only entry point th
 
 ## Data files
 
-All of these are in `data/`, which is gitignored.
+Three folders, all gitignored:
 
-**`library.json`:** one entry per scored book, keyed by its absolute path:
+- **`data/`**: raw inputs you add or the tools download: your books (`data/books/`), catalogues (`data/catalogs/`), lexicons, the CLEAR/BAREC corpora (`data/calibration/`), benchmark sets (`data/benchmark/`) and the Standard Ebooks catalogue (`data/standard-ebooks/`).
+- **`results/`**: everything computed from them: `library.db`, cached passage measures (`results/calibration/`), benchmark measures and reports (`results/benchmark/`), the training report (`results/joint/`) and catalogue-run logs. It can all be rebuilt by re-running the tools.
+
+Every dataset is described, with its source and licence, in [data.md](data.md).
+- **`personal/`**: your ratings and test results.
+
+**`results/library.db`:** every scored book, in SQLite (`store.py`): files in `data/books/` (`source = 'local'`), the Standard Ebooks catalogue (`'standard-ebooks'`) and the selected Gutenberg books (`'gutenberg'`). `books` commands only use local books. Open it with any SQLite tool, DuckDB or pandas.
 
 ```text
-path, name, lang ("en"/"ar"),
-stamp        "v<VERSION>:<size>:<mtime>"  (changes when the file or scoring code changes)
-calibration  hash of this language's weights.json section
-score        0-100
-dims         {dimension: 0-100}
-raw          {measure: value}           (see the score.py table)
-coverage     {"1000": share, …, "100000": share}
-sections     [{title, words, raw, score}]
+books     one row per book
+  id, path (unique: absolute file path, or the catalogue link), source, name, lang ("en"/"ar"),
+  stamp        "v<VERSION>:<size>:<mtime>"  (changes when the file or scoring code changes)
+  calibration  hash of this language's weights.json section
+  score        0-100
+  dim_*        English: one column per component, 0-100 (dim_aoa, dim_bits, …, dim_length)
+               Arabic: one column per dimension (dim_vocabulary, dim_tashkeel, …)
+               (columns of the other language, and the pre-v8 English dimension columns, are empty)
+  raw_*        one column per raw measure          (see the score.py table)
+  cov_*        cov_1000 … cov_100000: share of the book's words covered by the top N words
+  lexile_est, atos_est   estimated Lexile and ATOS (English; levels.py)
+sections  one row per chapter
+  book_id → books.id, idx (chapter order), title, words, score, raw_* (the chapter's measures)
 ```
 
-**`ratings.json`:** `{book path: {"rating": 0-100, "date": ISO time}}`
+`catalogs.py` adds two searchable catalogue tables and genre/rating columns:
 
-**`tests.json`:** `{"en"/"ar": {"size": known words, "date": ISO time}}`
+```text
+gutenberg  every Project Gutenberg book (~75k): id, title, authors, language, issued, subjects, bookshelves
+goodreads  the 10,000 most-rated Goodreads books: goodreads_id, title, authors, year, rating, ratings_count, tags
+books      + genres         every source's labels in one lowercase list ("fiction; mystery; classics; …")
+           + rating, rating_count, rating_source   Goodreads, else Open Library when 20+ people rated it
+           + se_subjects, gutenberg_*, goodreads_*, openlibrary_*   each source's own match
+```
 
-**`calibration/`:** the downloaded CLEAR and BAREC corpora and the cached measures.
+Books are matched by title (without subtitle or series) plus author surname, allowing spelling drift (Dostoevsky / Dostoyevsky). Goodreads data stops in 2017, so newer books get their genres and rating from Open Library. Re-run `uv run python -m book_difficulty.catalogs` after scoring new books; re-scoring a book keeps its genre and rating columns. For example, mysteries a little above level 31, best rated first:
 
-**`lexicons/`:** downloaded psycholinguistic norms (English) and SAMER / CA–MSA frequency tables (Arabic).
+```sql
+SELECT name, round(score, 1) AS score, rating FROM books
+WHERE genres LIKE '%mystery%' AND score BETWEEN 33 AND 36 ORDER BY rating DESC;
+```
 
-**`benchmark/`:** downloaded benchmark corpora, cached measures, and benchmark reports (`report-en.md`, `report.md`).
+**Estimated Lexile and ATOS (`levels.py`):** `lexile_est` and `atos_est` come from two small linear models fitted to published values; method and accuracy are in [external-benchmark.md](external-benchmark.md#estimated-lexile-and-atos).
+
+New measures get their column on first save, and an old `library.json` next to it is moved in automatically. For example, the hardest chapter of each book:
+
+```sql
+SELECT b.name, s.title, MAX(s.score) FROM sections s JOIN books b ON b.id = s.book_id GROUP BY b.id;
+```
+
+**`personal/`:** your own reading data, kept out of this repo. Make it a separate git repo (`git init personal`) to version it; it has no remote, so it can't be pushed by accident.
+
+- **`ratings.json`:** `{book path: {"rating": 0-100, "date": ISO time}}`
+- **`tests.json`:** `{"en"/"ar": {"size": known words, "date": ISO time}}`
+
+**`data/calibration/`, `data/lexicons/`, `data/benchmark/`:** the downloaded corpora, norms and benchmark sets; their measures and reports are in the matching `results/` folders.
 
 ## Changing things
 
 **A new measure:**
 
 1. Compute it per sentence in `english.py` / `arabic.py`, or directly in `score.raw_measures`.
-2. Add it to a dimension in `score.DIMENSIONS` or `score.LANG_DIMENSIONS`.
+2. English: add it to a heading in `score.EN_GROUPS` (it becomes a component automatically). Arabic: add it to a dimension in `score.LANG_DIMENSIONS["ar"]`.
 3. Give it a research direction in `calibrate.DIRECTION` and add it to `calibrate.RATE_MEASURES`.
 4. Bump that language's `score.VERSION`, so its cached measures and saved books are redone.
-5. Run `uv run python -m book_difficulty.calibrate`.
+5. Run `uv run python -m book_difficulty.calibrate` (anchors), re-measure the benchmark sets (`benchmark_en`) and rescore the catalogues. Then, for English, run `uv run python -m book_difficulty.joint`.
+6. Add a description to `cli.COMPONENT_NOTES` so `books check` can show it.
 
 **Different "stretch" bands:** edit `reader.BANDS`.
 
@@ -208,7 +295,7 @@ sections     [{title, words, raw, score}]
 
 ## Tests
 
-`tests/test_book_difficulty.py` (49 tests) covers:
+`tests/test_book_difficulty.py` (53 tests) covers:
 
 - chapter reading for txt (including Project Gutenberg boilerplate cleanup), EPUB 2, EPUB 3 and Kindle
 - English and Arabic analysis (sentence slicing, Jaccard overlap, clean `PERSON` replacement, lexicons, ARASEG, SAMER, register) and predictability

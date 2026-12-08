@@ -41,13 +41,14 @@ HEADING = re.compile(
 
 
 def _clean_txt(text: str) -> str:
-    """Drop standard Project Gutenberg framing in the outer quarters and illustration placeholders."""
+    """Drop the Project Gutenberg header and licence (around the START / END marker lines) and illustration
+    placeholders. The licence is ~3,000 words, longer than a picture book, so its position says nothing."""
     start = PG_START.search(text)
-    if start and start.start() < len(text) // 4:
+    if start:
         text = text[start.end():]
-    ends = list(PG_END.finditer(text))
-    if ends and ends[-1].end() > len(text) * 3 // 4:
-        text = text[:ends[-1].start()]
+    end = PG_END.search(text)
+    if end:
+        text = text[:end.start()]
     return ILLUSTRATION.sub("", text)
 
 

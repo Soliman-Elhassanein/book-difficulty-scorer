@@ -1,7 +1,7 @@
 """Arabic benchmark: does the book score rank texts in the same order as people and school grades do?
 
   uv run python -m book_difficulty.benchmark                                   # score with weights.json
-  uv run python -m book_difficulty.benchmark --compare data/benchmark/weights-before.json
+  uv run python -m book_difficulty.benchmark --compare results/benchmark/weights-before.json
 
 Six sets, each with its own difficulty label (the truth), compared with our book score (the model):
 
@@ -18,8 +18,8 @@ a sharh comes later in study but is written to explain its matn, so the report o
 The ladders and pairs are in classical_benchmark.json (sources: doc/research/raw/classical-*.md).
 
 Only emarati and hindawi share texts with the BAREC calibration data, and their labels (grade, a whole
-book's level) are not what the weights were fitted to. Sources download to data/benchmark/src/ on first
-run; texts are measured once and cached in data/benchmark/, so scoring with new weights is instant.
+book's level) are not what the weights were fitted to. Sources download to data/benchmark/ on first
+run; texts are measured once and cached in results/benchmark/, so scoring with new weights is instant.
 """
 import argparse
 import json
@@ -32,8 +32,8 @@ from pathlib import Path
 from . import calibrate, pipeline, score
 
 ROOT = Path(__file__).resolve().parent.parent
-DIR = ROOT / "data" / "benchmark"
-SRC = DIR / "src"
+DIR = ROOT / "results" / "benchmark"  # measures, reports
+SRC = ROOT / "data" / "benchmark"     # downloaded benchmark sets
 SOURCES = {
     "dares2.csv": "https://raw.githubusercontent.com/ArabicNLP-UK/DARES-Readability-Dataset/main/"
                   "data/readability/DARES2.0/Annotated_Paper_Dataset.csv",
@@ -271,7 +271,9 @@ def book_score(raw: dict, cfg: dict, length: bool = True, neural: bool = True) -
     dims = score.dimensions_from_anchors(raw, "ar", anchors, mapping)
     if not neural:
         dims.pop("readability", None)
-    weights = {**cfg["weights"], "length": score.LENGTH_WEIGHT if length else 0}
+    weights = {"length": score.LENGTH_WEIGHT, **cfg["weights"]}  # a fitted length weight wins over the default
+    if not length:
+        weights["length"] = 0
     used = {k: w for k, w in weights.items() if k in dims and w > 0}
     return sum(dims[k] * w for k, w in used.items()) / sum(used.values())
 
@@ -311,7 +313,7 @@ def _rho(pred: list[float], truth: list[float], groups: list | None) -> float:
         idx = [i for i, x in enumerate(groups) if x == g]
         if len({truth[i] for i in idx}) >= 3:
             rhos.append(float(spearmanr([pred[i] for i in idx], [truth[i] for i in idx]).statistic))
-    return statistics.fmean(rhos)
+    return statistics.fmean(rhos) if rhos else float("nan")  # pairs have only two levels
 
 
 def main() -> None:

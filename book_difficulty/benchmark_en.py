@@ -300,13 +300,19 @@ def measure(items: list[dict], workers: int) -> dict:
 def book_score(raw: dict, cfg: dict, length: bool = True, neural: bool = True) -> float:
     """Book score from raw measures under one English calibration (supports v5 and v6)."""
     anchors = cfg["anchors"]
-    mapping = score.dimension_measures("en") if "zipf_cont" in anchors else score.DIMENSIONS
+    if "aoa" in cfg["weights"]:  # v8+: a weight per measure
+        mapping = score.dimension_measures("en")
+    else:
+        mapping = score.dimension_measures("en_groups") if "zipf_cont" in anchors else score.DIMENSIONS
     dims = score.dimensions_from_anchors(raw, "en", anchors, mapping)
     if not neural:
-        dims.pop("readability", None)
-    weights = {**cfg["weights"], "length": score.LENGTH_WEIGHT if length else 0}
+        for k in score.NEURAL:
+            dims.pop(k, None)
+    weights = {"length": score.LENGTH_WEIGHT, **cfg["weights"]}  # a fitted length weight wins over the default
+    if not length:
+        weights["length"] = 0
     used = {k: w for k, w in weights.items() if k in dims and w > 0}
-    return sum(dims[k] * w for k, w in used.items()) / sum(used.values())
+    return score.stretch(sum(dims[k] * w for k, w in used.items()) / sum(used.values()), cfg)
 
 
 TRUTH = {

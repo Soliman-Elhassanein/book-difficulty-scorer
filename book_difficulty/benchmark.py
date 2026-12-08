@@ -271,7 +271,9 @@ def book_score(raw: dict, cfg: dict, length: bool = True, neural: bool = True) -
     dims = score.dimensions_from_anchors(raw, "ar", anchors, mapping)
     if not neural:
         dims.pop("readability", None)
-    weights = {**cfg["weights"], "length": score.LENGTH_WEIGHT if length else 0}
+    weights = {"length": score.LENGTH_WEIGHT, **cfg["weights"]}  # a fitted length weight wins over the default
+    if not length:
+        weights["length"] = 0
     used = {k: w for k, w in weights.items() if k in dims and w > 0}
     return sum(dims[k] * w for k, w in used.items()) / sum(used.values())
 

@@ -79,85 +79,145 @@
    ]
   },
   "weights": {
-   "vocabulary": 0.1393,
-   "word_load": 0.2253,
-   "variety": 0.05,
-   "syntax": 0.1645,
-   "cohesion": 0.05,
-   "predictability": 0.1774,
-   "readability": 0.1935
+   "zipf_cont": 0.02,
+   "poly_3syl": 0.02,
+   "prev_hard": 0.02,
+   "aoa": 0.02,
+   "aoa_p90": 0.1344,
+   "abstract": 0.1107,
+   "sentence_len": 0.02,
+   "sent_len_p90": 0.0275,
+   "depth": 0.02,
+   "noun_mods": 0.02,
+   "passive": 0.02,
+   "readabert": 0.0508,
+   "readabert_p90": 0.099,
+   "bits": 0.1264,
+   "mtld": 0.1012,
+   "overlap": 0.02,
+   "conn": 0.02,
+   "length": 0.15
   },
   "fit": {
    "train": {
     "n": 3735,
-    "pearson_r": 0.763,
-    "spearman_rho": 0.777,
+    "pearson_r": 0.782,
+    "spearman_rho": 0.794,
     "per_dimension_rho": {
-     "vocabulary": 0.598,
-     "variety": 0.095,
-     "syntax": 0.524,
-     "cohesion": 0.201,
-     "predictability": 0.437,
-     "word_load": 0.619,
-     "readability": 0.69
+     "zipf_cont": 0.527,
+     "poly_3syl": 0.465,
+     "prev_hard": 0.431,
+     "aoa": 0.63,
+     "aoa_p90": 0.624,
+     "abstract": 0.394,
+     "sentence_len": 0.415,
+     "sent_len_p90": 0.388,
+     "depth": 0.44,
+     "noun_mods": 0.423,
+     "passive": 0.35,
+     "readabert": 0.675,
+     "readabert_p90": 0.689,
+     "bits": 0.437,
+     "mtld": 0.095,
+     "overlap": 0.134,
+     "conn": 0.164
     }
    },
    "test": {
     "n": 989,
-    "pearson_r": 0.763,
-    "spearman_rho": 0.782,
+    "pearson_r": 0.777,
+    "spearman_rho": 0.796,
     "per_dimension_rho": {
-     "vocabulary": 0.601,
-     "variety": 0.116,
-     "syntax": 0.524,
-     "cohesion": 0.178,
-     "predictability": 0.446,
-     "word_load": 0.66,
-     "readability": 0.708
+     "zipf_cont": 0.526,
+     "poly_3syl": 0.51,
+     "prev_hard": 0.38,
+     "aoa": 0.664,
+     "aoa_p90": 0.659,
+     "abstract": 0.413,
+     "sentence_len": 0.427,
+     "sent_len_p90": 0.391,
+     "depth": 0.452,
+     "noun_mods": 0.447,
+     "passive": 0.362,
+     "readabert": 0.689,
+     "readabert_p90": 0.698,
+     "bits": 0.446,
+     "mtld": 0.116,
+     "overlap": 0.14,
+     "conn": 0.122
     }
    },
    "test_no_neural": {
     "n": 989,
-    "pearson_r": 0.75,
-    "spearman_rho": 0.765,
+    "pearson_r": 0.758,
+    "spearman_rho": 0.773,
     "per_dimension_rho": {
-     "vocabulary": 0.601,
-     "variety": 0.116,
-     "syntax": 0.524,
-     "cohesion": 0.178,
-     "predictability": 0.446,
-     "word_load": 0.66
+     "zipf_cont": 0.526,
+     "poly_3syl": 0.51,
+     "prev_hard": 0.38,
+     "aoa": 0.664,
+     "aoa_p90": 0.659,
+     "abstract": 0.413,
+     "sentence_len": 0.427,
+     "sent_len_p90": 0.391,
+     "depth": 0.452,
+     "noun_mods": 0.447,
+     "passive": 0.362,
+     "bits": 0.446,
+     "mtld": 0.116,
+     "overlap": 0.14,
+     "conn": 0.122
     }
    },
    "test_info": {
     "n": 444,
-    "pearson_r": 0.746,
-    "spearman_rho": 0.745,
+    "pearson_r": 0.761,
+    "spearman_rho": 0.76,
     "per_dimension_rho": {
-     "vocabulary": 0.503,
-     "variety": 0.077,
-     "syntax": 0.49,
-     "cohesion": 0.214,
-     "predictability": 0.534,
-     "word_load": 0.565,
-     "readability": 0.671
+     "zipf_cont": 0.459,
+     "poly_3syl": 0.338,
+     "prev_hard": 0.345,
+     "aoa": 0.552,
+     "aoa_p90": 0.521,
+     "abstract": 0.351,
+     "sentence_len": 0.408,
+     "sent_len_p90": 0.405,
+     "depth": 0.392,
+     "noun_mods": 0.417,
+     "passive": 0.276,
+     "readabert": 0.659,
+     "readabert_p90": 0.666,
+     "bits": 0.534,
+     "mtld": 0.077,
+     "overlap": 0.198,
+     "conn": 0.092
     }
    },
    "test_lit": {
     "n": 545,
-    "pearson_r": 0.733,
-    "spearman_rho": 0.735,
+    "pearson_r": 0.746,
+    "spearman_rho": 0.75,
     "per_dimension_rho": {
-     "vocabulary": 0.544,
-     "variety": 0.31,
-     "syntax": 0.446,
-     "cohesion": 0.22,
-     "predictability": 0.542,
-     "word_load": 0.641,
-     "readability": 0.657
+     "zipf_cont": 0.494,
+     "poly_3syl": 0.473,
+     "prev_hard": 0.331,
+     "aoa": 0.67,
+     "aoa_p90": 0.664,
+     "abstract": 0.33,
+     "sentence_len": 0.41,
+     "sent_len_p90": 0.391,
+     "depth": 0.39,
+     "noun_mods": 0.337,
+     "passive": 0.279,
+     "readabert": 0.632,
+     "readabert_p90": 0.663,
+     "bits": 0.542,
+     "mtld": 0.31,
+     "overlap": 0.356,
+     "conn": 0.032
     }
    },
-   "info_lit_bias_sd": 0.046,
+   "info_lit_bias_sd": 0.06,
    "direction_rho": {
     "mtld": 0.095,
     "sentence_len": 0.415,
@@ -178,6 +238,150 @@
     "readabert_p90": 0.689
    },
    "against_research_direction": []
+  },
+  "joint": {
+   "gamma": 0.0,
+   "lines": {
+    "clear": {
+     "a": -1.6151,
+     "b": 0.0654,
+     "sd": 1.0345,
+     "n": 3735
+    },
+    "onestop": {
+     "a": -1.7092,
+     "b": 0.089,
+     "sd": 0.8165,
+     "n": 453
+    },
+    "cambridge": {
+     "a": 0.2671,
+     "b": 0.0997,
+     "sd": 1.4079,
+     "n": 265
+    },
+    "elg": {
+     "a": 0.9347,
+     "b": 0.0813,
+     "sd": 1.2861,
+     "n": 569
+    },
+    "tiers": {
+     "a": -0.2221,
+     "b": 0.0564,
+     "sd": 1.1948,
+     "n": 26
+    },
+    "mcguffey": {
+     "a": -3.752,
+     "b": 0.1383,
+     "sd": 2.1602,
+     "n": 6
+    },
+    "amazon": {
+     "a": -3.2406,
+     "b": 0.1391,
+     "sd": 2.8293,
+     "n": 433
+    },
+    "versions": {
+     "a": 0.0,
+     "b": 0.0539,
+     "sd": 1.0,
+     "n": 19
+    },
+    "ladders": {
+     "a": 0.0,
+     "b": 0.1509,
+     "sd": 1.0,
+     "n": 8
+    }
+   },
+   "test": {
+    "clear": {
+     "n": 989,
+     "spearman": 0.758
+    },
+    "onestop": {
+     "n": 114,
+     "spearman": 0.726
+    },
+    "cambridge": {
+     "n": 66,
+     "spearman": 0.892
+    },
+    "elg": {
+     "n": 142,
+     "spearman": 0.851
+    },
+    "tiers": {
+     "n": 6,
+     "spearman": 0.883
+    },
+    "amazon": {
+     "n": 108,
+     "spearman": 0.379
+    },
+    "versions": {
+     "n": 4,
+     "pairs_right": 0.75
+    },
+    "ladders": {
+     "n": 4,
+     "pairs_right": 0.75
+    }
+   },
+   "test_clear_only_weights": {
+    "clear": {
+     "n": 989,
+     "spearman": 0.757
+    },
+    "onestop": {
+     "n": 114,
+     "spearman": 0.734
+    },
+    "cambridge": {
+     "n": 66,
+     "spearman": 0.878
+    },
+    "elg": {
+     "n": 142,
+     "spearman": 0.85
+    },
+    "tiers": {
+     "n": 6,
+     "spearman": 0.971
+    },
+    "amazon": {
+     "n": 108,
+     "spearman": 0.393
+    },
+    "versions": {
+     "n": 4,
+     "pairs_right": 1.0
+    },
+    "ladders": {
+     "n": 4,
+     "pairs_right": 0.75
+    }
+   },
+   "validation": {
+    "0.0": 0.7121,
+    "0.25": 0.6555,
+    "0.5": 0.6565,
+    "1.0": 0.6907
+   }
+  },
+  "stretch": {
+   "from": [
+    12.76,
+    73.191
+   ],
+   "to": [
+    2,
+    98
+   ],
+   "what": "1st and 99th percentile of 9081 texts (labelled + library) -> 2 and 98"
   }
  },
  "ar": {

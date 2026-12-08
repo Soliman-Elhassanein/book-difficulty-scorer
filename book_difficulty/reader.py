@@ -54,7 +54,7 @@ def _personal_weights(lang: str, pairs: list[tuple[dict, dict]]) -> tuple[float,
     """Ridge fit of your ratings on the book's dimensions, pulled toward the calibrated weights."""
     if len(pairs) < PERSONAL_MIN:
         return None
-    base = {**score.config(lang)["weights"], "length": score.LENGTH_WEIGHT}
+    base = {"length": score.LENGTH_WEIGHT, **score.config(lang)["weights"]}
     names = [d for d, w in base.items() if w > 0 and all(d in b["dims"] for b, _ in pairs)]
     total = sum(base[d] for d in names)
     prior = np.array([base[d] / total for d in names])  # slope 1: equal to the book score

@@ -37,6 +37,16 @@ DIM_NOTES = {
     "readability": "sentence difficulty from the neural readability model",
     "length": "long book",
 }
+COMPONENT_NOTES = {  # English: each measure is scored on its own
+    "zipf_cont": "rare content words", "poly_3syl": "long words (3+ syllables)",
+    "prev_hard": "words many adults don't know", "aoa": "words learned late (average)",
+    "aoa_p90": "a layer of very late-learned words", "abstract": "abstract words",
+    "sentence_len": "long sentences (average)", "sent_len_p90": "a layer of very long sentences",
+    "depth": "deeply nested sentences", "noun_mods": "heavily modified nouns", "passive": "passive voice",
+    "readabert": "sentence level (neural model, average)", "readabert_p90": "the hardest sentences (neural model)",
+    "bits": "unpredictable phrasing", "mtld": "many different words",
+    "overlap": "little word overlap between sentences", "conn": "few linking words", "length": "long book",
+}
 
 
 def _load(path: Path) -> dict:
@@ -114,15 +124,24 @@ def _report(book: dict, ratings: dict, library: dict, tests: dict) -> None:
     if "lexile_est" in book:
         print(f"  Estimated Lexile ~{book['lexile_est']}L, ATOS ~{book.get('atos_est', '–')}"
               "  (our estimates in those systems' units, not official measures)")
-    weights = score.config(lang)["weights"]
-    ranked = [d for d in DIM_ORDER if d in book["dims"] and d in weights]
-    # the dimension adding the most to the score: its weight times its value
+    weights = {"length": score.LENGTH_WEIGHT, **score.config(lang)["weights"]}
+    ranked = [d for d in book["dims"] if d in weights]
+    # the part adding the most to the score: its weight times its value
     top = max(ranked, key=lambda d: weights[d] * book["dims"][d]) if ranked else None
-    for d in DIM_ORDER:
-        if d not in book["dims"]:
-            continue
-        note = f"  ← biggest factor: {DIM_NOTES[d]}" if d == top else ""
-        print(f"  {d.replace('_', ' ').capitalize():<15}{_bar(book['dims'][d])}  {book['dims'][d]:3.0f}{note}")
+    if lang == "en" and "aoa" in weights:  # one score per measure, shown under the former dimension headings
+        for group, parts in {**score.EN_GROUPS, "length": ["length"]}.items():
+            shown = [p for p in parts if p in book["dims"]]
+            if shown:
+                print(f"  {group.replace('_', ' ').capitalize()}")
+            for p in shown:
+                note = "  ← biggest factor" if p == top else ""
+                print(f"    {COMPONENT_NOTES[p]:<40}{_bar(book['dims'][p])}  {book['dims'][p]:3.0f}{note}")
+    else:
+        for d in DIM_ORDER:
+            if d not in book["dims"]:
+                continue
+            note = f"  ← biggest factor: {DIM_NOTES[d]}" if d == top else ""
+            print(f"  {d.replace('_', ' ').capitalize():<15}{_bar(book['dims'][d])}  {book['dims'][d]:3.0f}{note}")
     if lang == "ar":
         raw = book["raw"]
         print(f"  Voweled words: {100 * raw['voweled']:.0f}%    Dialect (non-MSA) text: "

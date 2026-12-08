@@ -26,7 +26,11 @@ TEST_CONFIG = {
                 "classical": [-0.5, 1.0], "samer": [1.4, 2.6], "samer_hard": [0.1, 0.4],
                 "barec": [8.0, 14.0], "barec_p90": [10.0, 16.0]},
     "weights": {"vocabulary": 0.25, "word_load": 0.15, "variety": 0.05, "syntax": 0.20, "cohesion": 0.05,
-                "predictability": 0.05, "morphology": 0.05, "tashkeel": 0.05, "register": 0.05, "readability": 0.10},
+                "predictability": 0.05, "morphology": 0.05, "tashkeel": 0.05, "register": 0.05, "readability": 0.10,
+                # English scores each measure on its own (v8 calibration)
+                "zipf_cont": 0.1, "poly_3syl": 0.05, "prev_hard": 0.05, "aoa": 0.1, "aoa_p90": 0.05, "abstract": 0.05,
+                "sentence_len": 0.1, "sent_len_p90": 0.05, "depth": 0.05, "noun_mods": 0.05, "passive": 0.05,
+                "readabert": 0.1, "readabert_p90": 0.05, "bits": 0.05, "mtld": 0.05, "overlap": 0.025, "conn": 0.025},
 }
 
 
@@ -261,7 +265,8 @@ def test_easy_arabic_measures_below_hard():
 
 def test_arabic_vocabulary_comes_from_samer_levels():
     assert score.dimension_measures("ar")["vocabulary"] == ["samer", "samer_hard"]
-    assert score.dimension_measures("en")["vocabulary"] == ["zipf_cont", "poly_3syl", "prev_hard"]
+    assert score.dimension_measures("en_groups")["vocabulary"] == ["zipf_cont", "poly_3syl", "prev_hard"]
+    assert score.dimension_measures("en")["zipf_cont"] == ["zipf_cont"]  # English: one component per measure
     dims = score.dimensions({"samer": 2.0, "samer_hard": 0.25, "n95": 99999, "words": 5000}, "ar")
     assert dims["vocabulary"] == 50  # halfway between the SAMER anchors; n95 no longer counts for Arabic
 
@@ -344,7 +349,7 @@ def test_reversed_anchor_means_falling_value_is_harder():
 
 
 def test_missing_dimensions_are_left_out_of_the_mean():
-    assert score.combine({"vocabulary": 80}, "en") == 80
+    assert score.combine({"aoa": 80}, "en") == 80
 
 
 def test_too_little_text_is_refused():
@@ -364,8 +369,8 @@ def test_rescore_from_saved_measures_matches_full_scoring(monkeypatch):
     again = score.rescore(full, "en")
     assert again["score"] == full["score"] and [s["score"] for s in again["sections"]] == \
         [s["score"] for s in full["sections"]]
-    heavier_syntax = {**TEST_CONFIG, "weights": {**TEST_CONFIG["weights"], "syntax": 3.0}}
-    monkeypatch.setattr(score, "config", lambda lang: heavier_syntax)
+    heavier_sentences = {**TEST_CONFIG, "weights": {**TEST_CONFIG["weights"], "sentence_len": 3.0}}
+    monkeypatch.setattr(score, "config", lambda lang: heavier_sentences)
     assert score.rescore(full, "en")["score"] != full["score"]  # a new calibration changes the score
 
 
@@ -552,6 +557,7 @@ def test_catalog_matching_reads_messy_file_names():
         ("An Essay on Doors", "Doe, Jane")
     assert catalogs._from_name({"name": "Pride and Prejudice - Jane Austen"}) == ("Pride and Prejudice", "Jane Austen")
     assert catalogs._main_title("The Shadow of the Wind (The Cemetery of Forgotten Books, #1)") == "shadow of the wind"
+    assert catalogs._main_title("Alice's Adventures in Wonderland") == catalogs._main_title("Alice’s Adventures in Wonderland")
     gutenberg = catalogs._surnames("Dostoyevsky, Fyodor, 1821-1881")
     assert catalogs._same_author(gutenberg, catalogs._surnames("Fyodor Dostoevsky, Richard Pevear"))
     assert catalogs._genre_labels(["fiction"], ["Category: Novels"], ["fiction", "classics"]) == "fiction; novels; classics"
